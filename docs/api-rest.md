@@ -2914,7 +2914,7 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `JWT_RESET_EXPIRATION` | Opcional | Validez del enlace de recuperación |
 | `RESEND_API_KEY` | Obligatoria | Clave de la API de Resend, solo de envío |
 | `MAIL_FROM` | Obligatoria | Remitente, de un dominio verificado en Resend |
-| `APP_URL_PUBLICA` | Obligatoria | Base `https` pública de la aplicación, sin ruta (`https://<dominio>`): la del enlace del correo de recuperación, al que se añade la ruta fija `/restablecer-password`. Sin ella, o si no empieza por `https://`, no arranca |
+| `APP_URL_PUBLICA` | Obligatoria | Base `https` pública de la aplicación, sin ruta (`https://<dominio>`): la del enlace del correo de recuperación, al que se añade la ruta fija `/restablecer-password`. Sin ella, si no empieza por `https://` o si lleva ruta, query o fragmento, no arranca |
 | `APP_CORS_ORIGENES` | Obligatoria | Orígenes autorizados del cliente |
 | `FOTOS_DIR` | Obligatoria | Punto de montaje del volumen de fotos |
 | `APP_FOTOS_URL_PUBLICA` | Obligatoria | Base `https` de las URLs de las fotos |
@@ -2942,10 +2942,12 @@ comprobaciones que no se pueden hacer en local.
    |---|---|
    | `RESEND_API_KEY` | La clave de la API de Resend, con permiso solo de envío |
    | `MAIL_FROM` | El remitente, de un dominio verificado en Resend |
-   | `APP_URL_PUBLICA` | La base `https` pública de la API, **sin ruta**: `https://<dominio>`. El correo le añade `/restablecer-password`; con `https://<dominio>/restablecer-password` el enlace llevaría la ruta dos veces |
+   | `APP_URL_PUBLICA` | La base `https` pública de la API, **sin ruta**: `https://<dominio>`. El correo le añade `/restablecer-password` |
 
-   Sin cualquiera de las tres, o con `APP_URL_PUBLICA` sin `https://`, la aplicación no arranca, con un
-   mensaje que nombra la variable y nunca su valor (*Correo*, arriba).
+   Sin cualquiera de las tres, la aplicación no arranca, con un mensaje que nombra la variable y nunca su
+   valor (*Correo*, arriba). Tampoco si `APP_URL_PUBLICA` no empieza por `https://` o lleva algo más que
+   el esquema, el dominio y el puerto: una ruta —también la propia `/restablecer-password`, si se pega la
+   dirección entera—, una query o un fragmento darían un enlace roto.
 
 2. **Borrar** las seis que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
    `MAIL_USER`, `MAIL_PASSWORD` y, si se llegó a crear, `APP_URL_RESTABLECER`. No impiden arrancar, pero
