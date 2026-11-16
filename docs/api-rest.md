@@ -2825,6 +2825,7 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | TLS hasta PostgreSQL | `sslmode=require` (`DB_SSLMODE`): cifrado o no hay conexión | D4 |
 | Cabeceras del proxy | `server.forward-headers-strategy=native`: la IP del cliente no se falsifica con `X-Forwarded-For` | C1 |
 | Correo | `ResendEmailSender`; sin `RESEND_API_KEY` o sin `MAIL_FROM` no arranca | — |
+| Enlace del correo de recuperación | `APP_URL_PUBLICA` + `/restablecer-password`; sin la variable, o si no empieza por `https://`, no arranca | — (RNF-04) |
 
 **Dos comprobaciones quedan para Railway**, la de C1 y la de D4, porque dependen de la plataforma y no
 se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
@@ -2848,7 +2849,7 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `JWT_RESET_EXPIRATION` | Opcional | Validez del enlace de recuperación |
 | `RESEND_API_KEY` | Obligatoria | Clave de la API de Resend, solo de envío |
 | `MAIL_FROM` | Obligatoria | Remitente, de un dominio verificado en Resend |
-| `APP_URL_RESTABLECER` | Obligatoria | URL `https` de la pantalla de restablecer la contraseña, la del enlace del correo |
+| `APP_URL_PUBLICA` | Obligatoria | Base `https` pública de la aplicación, sin ruta (`https://<dominio>`): la del enlace del correo de recuperación, al que se añade la ruta fija `/restablecer-password`. Sin ella, o si no empieza por `https://`, no arranca |
 | `APP_CORS_ORIGENES` | Obligatoria | Orígenes autorizados del cliente |
 | `FOTOS_DIR` | Obligatoria | Punto de montaje del volumen de fotos |
 | `APP_FOTOS_URL_PUBLICA` | Obligatoria | Base `https` de las URLs de las fotos |
@@ -2862,25 +2863,29 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `SPRING_PROFILES_ACTIVE` | La fija la imagen | `prod` |
 
 **Ya no se usan en producción**, y se quitan de Railway: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`,
-`MAIL_PASSWORD` (el SMTP salió del perfil `prod`) y `MAIL_REMITENTE` (sustituida por `MAIL_FROM`).
+`MAIL_PASSWORD` (el SMTP salió del perfil `prod`), `MAIL_REMITENTE` (sustituida por `MAIL_FROM`) y
+`APP_URL_RESTABLECER` (sustituida por `APP_URL_PUBLICA`, que es la base y no la dirección entera).
 
 ### Lista para el despliegue
 
 Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3 y 4 son las dos
 comprobaciones que no se pueden hacer en local.
 
-1. **Crear** en el servicio de la API las dos variables del correo:
+1. **Crear** en el servicio de la API las dos variables del correo y la base de su enlace:
 
    | Variable | Valor |
    |---|---|
    | `RESEND_API_KEY` | La clave de la API de Resend, con permiso solo de envío |
    | `MAIL_FROM` | El remitente, de un dominio verificado en Resend |
+   | `APP_URL_PUBLICA` | La base `https` pública de la API, **sin ruta**: `https://<dominio>`. El correo le añade `/restablecer-password`; con `https://<dominio>/restablecer-password` el enlace llevaría la ruta dos veces |
 
-   Sin cualquiera de las dos, la aplicación no arranca (*Correo*, arriba).
+   Sin cualquiera de las tres, o con `APP_URL_PUBLICA` sin `https://`, la aplicación no arranca, con un
+   mensaje que nombra la variable y nunca su valor (*Correo*, arriba).
 
-2. **Borrar** las cinco que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
-   `MAIL_USER` y `MAIL_PASSWORD`. No impiden arrancar, pero `MAIL_PASSWORD` es un secreto que ya no sirve
-   para nada y que habría que seguir custodiando (D5 del informe ENS).
+2. **Borrar** las seis que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
+   `MAIL_USER`, `MAIL_PASSWORD` y, si se llegó a crear, `APP_URL_RESTABLECER`. No impiden arrancar, pero
+   `MAIL_PASSWORD` es un secreto que ya no sirve para nada y que habría que seguir custodiando (D5 del
+   informe ENS), y `APP_URL_RESTABLECER` se confunde con la nueva.
 
 3. **Comprobar C1 con el registro de auditoría de C2.** Ya desplegado, un login fallido —con un email
    que no exista, que no crea nada— desde **dos clientes con IP públicas distintas**, por ejemplo la red

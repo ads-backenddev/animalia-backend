@@ -1,11 +1,15 @@
 package com.rescateanimal.backend.controller;
 
 import com.rescateanimal.backend.dto.request.RestablecerPasswordRequest;
+import com.rescateanimal.backend.service.CorreoSaliente;
+import com.rescateanimal.backend.service.EmailSender;
+import com.rescateanimal.backend.service.EmailService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -21,8 +25,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * La página del enlace del correo de recuperación (GET /restablecer-password)
@@ -148,6 +156,24 @@ class PaginaRestablecerTest {
         assertThat(get(PAGINA + "?token=" + token).statusCode()).isEqualTo(200);
 
         assertThat(salida.getAll()).doesNotContain(token);
+    }
+
+    @Test
+    @DisplayName("El enlace que compone EmailService abre esta página: la ruta del correo y la del controller coinciden")
+    void elEnlaceDelCorreoAbreLaPagina() throws Exception {
+        EmailSender capturador = mock(EmailSender.class);
+        new EmailService(capturador, "http://localhost:" + puerto, false)
+                .enviarEnlaceRecuperacion("destinataria.de.prueba@example.com", "Ana", "un.token.cualquiera");
+
+        ArgumentCaptor<CorreoSaliente> correo = ArgumentCaptor.forClass(CorreoSaliente.class);
+        verify(capturador).enviar(correo.capture());
+        Matcher enlace = Pattern.compile("http://localhost:" + puerto + "/\\S+").matcher(correo.getValue().texto());
+        assertThat(enlace.find()).as("el correo lleva un enlace a este servidor").isTrue();
+
+        HttpResponse<String> pagina = http.send(HttpRequest.newBuilder(URI.create(enlace.group())).GET().build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        assertThat(pagina.statusCode()).isEqualTo(200);
+        assertThat(pagina.body()).contains("<form id=\"formulario\"");
     }
 
     @Test

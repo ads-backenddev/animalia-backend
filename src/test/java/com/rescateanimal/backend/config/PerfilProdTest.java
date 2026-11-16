@@ -1,6 +1,7 @@
 package com.rescateanimal.backend.config;
 
 import com.rescateanimal.backend.service.EmailSender;
+import com.rescateanimal.backend.service.EmailService;
 import com.rescateanimal.backend.service.ResendEmailSender;
 import com.rescateanimal.backend.service.SmtpEmailSender;
 import com.zaxxer.hikari.HikariDataSource;
@@ -11,6 +12,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Comprueba lo que el bloque de cierre puso en el perfil —sin el Detail de
  * PostgreSQL en el log (C6), TLS hasta la base de datos (D4), la estrategia
  * native de cabeceras (C1) y la comprobación de arranque de las variables de
- * correo—, y que el Dockerfile arranca con ese perfil.
+ * correo y de la base del enlace—, que ningún log escribe la query string del
+ * enlace, y que el Dockerfile arranca con ese perfil.
  */
 class PerfilProdTest {
 
@@ -39,15 +42,18 @@ class PerfilProdTest {
      */
     private static final String[] CORREO = {"RESEND_API_KEY=" + CLAVE, "MAIL_FROM=Animalia <avisos@animalia.test>"};
 
+    /** La base del enlace del correo, que el perfil también exige. Igual: cada prueba la pone si la necesita. */
+    private static final String ENLACE = "APP_URL_PUBLICA=https://animalia.test";
+
     /**
      * El perfil prod con lo mínimo para construir el pool —valores de prueba:
-     * con ellos no se conecta a nada— y el correo de los dos perfiles, para ver
-     * cuál se queda.
+     * con ellos no se conecta a nada—, el correo de los dos perfiles, para ver
+     * cuál se queda, y EmailService, que compone el enlace.
      */
     private final ApplicationContextRunner prod = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class))
-            .withUserConfiguration(ResendEmailSender.class, SmtpEmailSender.class)
+            .withUserConfiguration(ResendEmailSender.class, SmtpEmailSender.class, EmailService.class)
             .withPropertyValues(
                     "spring.profiles.active=prod",
                     "DB_URL=jdbc:postgresql://localhost:1/prueba",
@@ -57,7 +63,7 @@ class PerfilProdTest {
     @Test
     @DisplayName("El pool de prod lleva logServerErrorDetail=false (C6) y sslmode=require (D4)")
     void propiedadesDelDriver() {
-        prod.withPropertyValues(CORREO).run(contexto -> {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
             assertThat(contexto).hasNotFailed();
             HikariDataSource pool = contexto.getBean(HikariDataSource.class);
             assertThat(pool.getDataSourceProperties().getProperty("logServerErrorDetail")).isEqualTo("false");
@@ -68,7 +74,7 @@ class PerfilProdTest {
     @Test
     @DisplayName("Prod usa la estrategia native de cabeceras, la que no se deja falsificar la IP (C1)")
     void estrategiaDeCabeceras() {
-        prod.withPropertyValues(CORREO).run(contexto -> assertThat(
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> assertThat(
                 contexto.getEnvironment().getProperty("server.forward-headers-strategy")).isEqualTo("native"));
     }
 
@@ -81,7 +87,7 @@ class PerfilProdTest {
     @Test
     @DisplayName("Prod no escribe la query string en ningún log: sin log de accesos y sin DEBUG en los loggers que la citan")
     void sinQueryStringEnLosLogs() {
-        prod.withPropertyValues(CORREO).run(contexto -> {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
             Environment entorno = contexto.getEnvironment();
             assertThat(entorno.getProperty("server.tomcat.accesslog.enabled", Boolean.class, false)).isFalse();
             assertThat(entorno.getProperty("logging.level.root")).isEqualTo("WARN");
@@ -96,7 +102,7 @@ class PerfilProdTest {
     @Test
     @DisplayName("Con las dos variables de correo, prod arranca con ResendEmailSender y sin SMTP")
     void correoPorResend() {
-        prod.withPropertyValues(CORREO).run(contexto -> {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
             assertThat(contexto).hasNotFailed();
             assertThat(contexto).hasSingleBean(EmailSender.class);
             assertThat(contexto.getBean(EmailSender.class)).isInstanceOf(ResendEmailSender.class);
@@ -106,15 +112,41 @@ class PerfilProdTest {
     @Test
     @DisplayName("Sin RESEND_API_KEY —la variable no existe— prod no arranca, y el mensaje la nombra")
     void sinClaveNoArranca() {
-        prod.withPropertyValues(CORREO[1]).run(contexto -> assertThat(contexto).hasFailed()
+        prod.withPropertyValues(CORREO[1], ENLACE).run(contexto -> assertThat(contexto).hasFailed()
                 .getFailure().rootCause().hasMessageContaining("RESEND_API_KEY"));
     }
 
     @Test
     @DisplayName("Sin MAIL_FROM tampoco, y el mensaje no enseña la clave que sí estaba")
     void sinRemitenteNoArranca() {
-        prod.withPropertyValues(CORREO[0]).run(contexto -> assertThat(contexto).hasFailed()
+        prod.withPropertyValues(CORREO[0], ENLACE).run(contexto -> assertThat(contexto).hasFailed()
                 .getFailure().rootCause().hasMessageContaining("MAIL_FROM").hasMessageNotContaining(CLAVE));
+    }
+
+    @Test
+    @DisplayName("El enlace del correo sale de APP_URL_PUBLICA, con la ruta fija de la página")
+    void enlaceConLaBasePublica() {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
+            assertThat(contexto).hasNotFailed();
+            assertThat(ReflectionTestUtils.getField(contexto.getBean(EmailService.class), "urlRestablecer"))
+                    .isEqualTo("https://animalia.test/restablecer-password");
+        });
+    }
+
+    @Test
+    @DisplayName("Sin APP_URL_PUBLICA —la variable no existe— prod no arranca, y el mensaje la nombra")
+    void sinBaseDelEnlaceNoArranca() {
+        prod.withPropertyValues(CORREO).run(contexto -> assertThat(contexto).hasFailed()
+                .getFailure().rootCause().hasMessageContaining("APP_URL_PUBLICA"));
+    }
+
+    @Test
+    @DisplayName("Con APP_URL_PUBLICA en http tampoco, y el mensaje no enseña su valor")
+    void baseDelEnlaceHttpNoArranca() {
+        prod.withPropertyValues(CORREO).withPropertyValues("APP_URL_PUBLICA=http://enlace-sin-cifrar.test")
+                .run(contexto -> assertThat(contexto).hasFailed().getFailure().rootCause()
+                        .hasMessageContaining("APP_URL_PUBLICA").hasMessageContaining("https://")
+                        .hasMessageNotContaining("enlace-sin-cifrar"));
     }
 
     @Test
