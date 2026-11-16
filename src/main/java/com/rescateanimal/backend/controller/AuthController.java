@@ -100,7 +100,7 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    /** POST /api/auth/restablecer-password -> 204, 400 */
+    /** POST /api/auth/restablecer-password -> 204, 400, 403 (cuenta bloqueada) */
     @PostMapping("/restablecer-password")
     public ResponseEntity<Void> restablecerPassword(
             @Valid @RequestBody RestablecerPasswordRequest peticion) {

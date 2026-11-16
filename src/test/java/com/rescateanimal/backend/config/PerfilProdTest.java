@@ -91,6 +91,11 @@ class PerfilProdTest {
             Environment entorno = contexto.getEnvironment();
             assertThat(entorno.getProperty("server.tomcat.accesslog.enabled", Boolean.class, false)).isFalse();
             assertThat(entorno.getProperty("logging.level.root")).isEqualTo("WARN");
+            // debug=true o trace=true suben a DEBUG o TRACE los loggers del núcleo de
+            // Spring Boot, el servidor web incluido, sin tocar logging.level.
+            assertThat(entorno.getProperty("debug", Boolean.class, false)).as("debug").isFalse();
+            assertThat(entorno.getProperty("trace", Boolean.class, false)).as("trace").isFalse();
+            assertThat(entorno.getProperty("logging.level.web")).as("grupo web").isNull();
             for (String logger : List.of("org", "org.springframework", "org.springframework.web",
                     "org.springframework.web.servlet", "org.springframework.security", "org.apache",
                     "org.apache.catalina", "org.apache.coyote", "org.apache.tomcat")) {

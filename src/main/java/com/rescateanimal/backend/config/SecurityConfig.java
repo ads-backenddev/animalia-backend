@@ -89,8 +89,12 @@ public class SecurityConfig {
                         // La página del enlace del correo de recuperación, y su CSS y
                         // su JS (static/web/): quien la abre no tiene sesión, solo el
                         // token del enlace, que va luego en el cuerpo del POST a
-                        // /api/auth/restablecer-password.
+                        // /api/auth/restablecer-password. También HEAD: Spring MVC lo
+                        // atiende como un GET sin cuerpo, pero el matcher de GET no lo
+                        // cubre, y los analizadores de enlaces de los correos lo usan
+                        // para ver si el enlace funciona.
                         .requestMatchers(HttpMethod.GET, PaginaRestablecerController.RUTA, "/web/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PaginaRestablecerController.RUTA, "/web/**").permitAll()
                         .anyRequest().authenticated())
 
                 // Sin token válido se responde 401 seco, en vez del formulario de

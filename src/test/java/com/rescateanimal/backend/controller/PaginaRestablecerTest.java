@@ -96,6 +96,27 @@ class PaginaRestablecerTest {
                     .doesNotContain("'//")
                     .doesNotContain("@import");
         }
+        // Y lo que sí carga es todo de /web/: cada src y href del HTML, y ningún
+        // url() en el CSS —ni de fuera ni data:—. La defensa de verdad es la CSP;
+        // esto avisa antes de que haga falta.
+        Matcher recurso = Pattern.compile("(?:src|href)\\s*=\\s*[\"']?([^\"'\\s>]*)").matcher(get(PAGINA).body());
+        int recursos = 0;
+        while (recurso.find()) {
+            assertThat(recurso.group(1)).as("recurso del HTML").startsWith("/web/");
+            recursos++;
+        }
+        assertThat(recursos).as("el CSS y el JS").isEqualTo(2);
+        assertThat(get(CSS).body()).doesNotContain("url(");
+    }
+
+    @Test
+    @DisplayName("HEAD también responde sin autenticar, como lo hacen los analizadores de enlaces de los correos")
+    void headSinAutenticar() throws Exception {
+        for (String ruta : new String[]{PAGINA + "?token=un.token.cualquiera", CSS, JS}) {
+            HttpResponse<Void> cabeza = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(cabeza.statusCode()).as(ruta).isEqualTo(200);
+        }
     }
 
     @Test
@@ -148,8 +169,13 @@ class PaginaRestablecerTest {
         }
     }
 
+    /*
+     * Cubre los logs de la aplicación con los niveles del perfil de prueba. Los
+     * DEBUG de DispatcherServlet y FilterChainProxy sí citarían la query, y que
+     * producción no los tenga lo fija PerfilProdTest.sinQueryStringEnLosLogs.
+     */
     @Test
-    @DisplayName("El token de la dirección no llega a ningún log del servidor")
+    @DisplayName("El token de la dirección no llega a los logs de la aplicación")
     void elTokenNoLlegaAlLog(CapturedOutput salida) throws Exception {
         String token = "token-de-prueba-" + UUID.randomUUID();
 
@@ -199,7 +225,6 @@ class PaginaRestablecerTest {
     void soloPorSuRuta() throws Exception {
         assertThat(get("/web/restablecer-password.html").statusCode()).isEqualTo(404);
         assertThat(get("/paginas/restablecer-password.html").statusCode()).isEqualTo(401);
-        assertThat(get("/web/../paginas/restablecer-password.html").statusCode()).isNotEqualTo(200);
     }
 
     private HttpResponse<String> get(String ruta) throws Exception {

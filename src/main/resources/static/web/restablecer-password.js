@@ -9,7 +9,8 @@
     'use strict';
 
     // Las mismas reglas que RestablecerPasswordRequest.nuevaPassword: @NotBlank y
-    // @Size(min = 8, max = 100). PaginaRestablecerTest comprueba que coinciden.
+    // @Size(min = 8, max = 100). PaginaRestablecerTest ata los dos limites al DTO; la
+    // logica de validar() no la ejecuta ninguna prueba Java: la probo la prueba de humo en Edge.
     const MINIMO = 8;
     const MAXIMO = 100;
     const ENDPOINT = '/api/auth/restablecer-password';

@@ -287,7 +287,10 @@ El `429` no puede llegar hoy, porque este endpoint no está en el límite de int
 trata igualmente por si algún día entra. Sin JavaScript no se envía nada: el botón empieza desactivado y
 los campos no llevan `name`, así que un envío nativo del formulario no se llevaría ninguna contraseña.
 
-**Cabeceras de seguridad, solo de esta página** (no las llevan ni su CSS, ni su JS, ni la API):
+**Cabeceras de seguridad de esta página.** La `Content-Security-Policy` y el `Referrer-Policy` solo los
+lleva ella: ni su CSS, ni su JS, ni la API. `nosniff` lo llevan todas las respuestas, y `Cache-Control`
+también, pero el resto con el valor por defecto de Spring Security. La página responde igual a `HEAD`,
+que usan los analizadores de enlaces de los correos.
 
 | Cabecera | Valor | Por qué |
 |---|---|---|
