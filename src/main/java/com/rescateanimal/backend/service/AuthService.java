@@ -308,7 +308,7 @@ public class AuthService {
         // forma indefinida, y sin que el mensaje de error dijera por qué.
         if (anonimizacionService.esDominioReservado(normalizado)) {
             log.warn("Intento de registro en el dominio reservado de cuentas eliminadas");
-            auditoria.registrar(Evento.REGISTRO, Resultado.EMAIL_YA_REGISTRADO, null);
+            auditoria.registrar(Evento.REGISTRO, Resultado.EMAIL_DUPLICADO, null);
             throw new EmailYaRegistradoException("Ya existe una cuenta con ese email");
         }
 
@@ -318,7 +318,7 @@ public class AuthService {
         if (usuarioRepository.existsByEmail(normalizado)
                 || usuarioRepository.existsByEmail(anonimizacionService.emailAnonimizado(normalizado))) {
 
-            auditoria.registrar(Evento.REGISTRO, Resultado.EMAIL_YA_REGISTRADO, null);
+            auditoria.registrar(Evento.REGISTRO, Resultado.EMAIL_DUPLICADO, null);
             throw new EmailYaRegistradoException("Ya existe una cuenta con ese email");
         }
     }

@@ -132,6 +132,14 @@ Sin él, la aplicación arranca igual; el envío falla en segundo plano y solo q
 log —el tipo de correo y la clase del error, nunca la dirección—, porque el envío no propaga el
 error (si lo hiciera, el flujo de recuperación revelaría qué correos están registrados).
 
+El enlace del correo abre la **página para restablecer la contraseña**,
+<http://localhost:8081/restablecer-password?token=…>: un formulario en HTML, CSS y JS propios, sin nada
+externo, que la propia API sirve sin autenticar. El script borra el token de la barra de direcciones al
+cargar y lo manda, con la contraseña nueva, a `POST /api/auth/restablecer-password`. La página lleva sus
+propias cabeceras de seguridad —`Referrer-Policy: no-referrer`, una `Content-Security-Policy` que solo
+admite recursos propios, `Cache-Control: no-store` y `nosniff`—, porque su dirección lleva el token.
+Contrato completo en `docs/api-rest.md`, §2. La ruta no cambia: la app la abrirá también como App Link.
+
 Fuera de producción el correo sale por SMTP (`SmtpEmailSender`, contra Mailpit); en el perfil `prod`
 sale por la API de Resend (`ResendEmailSender`), que necesita `RESEND_API_KEY` y `MAIL_FROM`. Las dos
 implementaciones cumplen la misma interfaz, `EmailSender`, y el perfil decide cuál se usa.
@@ -198,6 +206,7 @@ pueden ejecutar sueltas con `-Dtest=NombreDelTest`.
 | `MAIL_HOST` / `MAIL_PORT` | `localhost` / `1025` | SMTP para el email de recuperación de contraseña, **solo fuera de producción** (Mailpit) |
 | `MAIL_FROM` | `no-reply@rescateanimal.es` | Remitente de los correos. **Obligatoria en producción**: una dirección de un dominio verificado en Resend |
 | `RESEND_API_KEY` | — | Clave de la API de Resend, con permiso solo de envío. **Solo y obligatoria en producción**; sin ella, o sin `MAIL_FROM`, la aplicación no arranca |
+| `APP_URL_PUBLICA` | `http://localhost:8081` | Base pública de la aplicación, sin ruta: la del enlace del correo de recuperación, al que se añade `/restablecer-password`. **Obligatoria y `https` en producción**: sin ella, o con `http://`, la aplicación no arranca |
 | `SERVER_PORT` | `8080` | Puerto de la API |
 | `SPRING_PROFILES_ACTIVE` | `default` | Usa `prod` para el perfil de producción. La imagen Docker ya lo fija (`ENV SPRING_PROFILES_ACTIVE=prod` en el `Dockerfile`): no hace falta ponerlo en Railway |
 | `FOTOS_DIR` | `./uploads` | Carpeta de las fotos subidas. **Obligatoria en producción**: el punto de montaje del volumen |
@@ -307,7 +316,7 @@ avistamientos.
 | Bloque | Estado |
 |---|---|
 | Estructura por capas, 16 entidades JPA, esquema versionado con Flyway (`V1`–`V19`), `JPA_DDL_AUTO=validate`, Docker, contrato en `docs/api-rest.md` | Terminado |
-| Autenticación y seguridad: JWT con revocación, registro de ciudadano y de protectora, login, logout y recuperación de contraseña (RF-01, RF-13, RF-16, RF-17) | Terminado |
+| Autenticación y seguridad: JWT con revocación, registro de ciudadano y de protectora, login, logout y recuperación de contraseña, con la página web del enlace del correo (RF-01, RF-13, RF-16, RF-17; §2) | Terminado |
 | Perfil, idioma y baja de cuenta con anonimización (RF-02, RF-18, RF-19) | Terminado |
 | Alertas: publicación, listado y detalle, edición, cierre, retirada por el dueño y moderación, mapa en tiempo real por STOMP, detección de duplicados y bloqueo de fila contra operaciones simultáneas (RF-03, RF-04, RF-11, RF-14, RF-25; §22) | Terminado |
 | Avistamientos y el feed de swipe del dueño de cada alerta, con la distancia a la alerta, y la lista de descartados para recuperar uno (RF-15, RF-21; §5, nota en §22) | Terminado, salvo `GET /api/avistamientos/{id}`, pendiente aceptado (§5, §20) |

@@ -207,7 +207,7 @@ RF-01, RF-13, RF-16, RF-17.
 | `POST` | `/api/auth/login` | Autentica y devuelve el JWT. Debe responder en menos de 2 s (RNF-01) | Público | `LoginRequest`: `email`, `password` | `LoginResponse`: `token`, `tipo: "Bearer"`, `expiraEn`, `usuario` | `200`, `400`, `401`, `403`, `413`, `429` |
 | `POST` | `/api/auth/logout` | Cierra la sesión del cliente e invalida el token en la lista de revocados | Autenticado | — | — | `204`, `401` |
 | `POST` | `/api/auth/recuperar-password` | Envía al email registrado un enlace con token temporal (1 h). Responde `204` siempre, exista o no el email, para no revelar qué cuentas están registradas | Público | `RecuperarPasswordRequest`: `email` | — | `204`, `400`, `413`, `429` |
-| `POST` | `/api/auth/restablecer-password` | Fija la nueva contraseña a partir del token del enlace | Público | `RestablecerPasswordRequest`: `token`, `nuevaPassword` | — | `204`, `400` |
+| `POST` | `/api/auth/restablecer-password` | Fija la nueva contraseña a partir del token del enlace. Lo llama la página del enlace (abajo) | Público | `RestablecerPasswordRequest`: `token`, `nuevaPassword` | — | `204`, `400`, `403` |
 
 **`403` en login:** cuenta bloqueada por el administrador (`activo = false`), con código
 `CUENTA_BLOQUEADA`, o protectora en estado `PENDIENTE` / `RECHAZADA`, con `PROTECTORA_PENDIENTE` o
@@ -247,7 +247,66 @@ Los tres valores se configuran con `app.auth.max-intentos-cuenta`, `app.auth.max
 NAT compartida —un instituto, una oficina— manda a mucha gente por la misma dirección y necesita subir
 el tope por IP sin recompilar.
 
-`POST /api/auth/restablecer-password` **no** se limita, y es deliberado: ver §17.
+`POST /api/auth/restablecer-password` **no** se limita, y es deliberado: ver §17. Puede responder además
+`403 CUENTA_BLOQUEADA` si el administrador bloqueó la cuenta después de pedir el enlace.
+
+### La página del enlace del correo: `GET /restablecer-password`
+
+Fuera de `/api` porque no es parte de la API JSON: es la página web a la que lleva el enlace del correo de
+recuperación, `<APP_URL_PUBLICA>/restablecer-password?token=…` (§23). La sirve
+`PaginaRestablecerController`, con HTML, CSS y JS estáticos y propios —sin plantillas, sin CDN, sin
+fuentes externas: usa la fuente del sistema—.
+
+| Método | Ruta | Descripción | Auth | Respuesta | Códigos |
+|---|---|---|---|---|---|
+| `GET` | `/restablecer-password?token=…` | Formulario para elegir la contraseña nueva | Público | `text/html;charset=UTF-8` | `200` |
+| `GET` | `/web/restablecer-password.css`, `/web/restablecer-password.js` | Su estilo y su script | Público | `text/css`, `text/javascript` | `200` |
+
+**La ruta es fija y no debe cambiar**: es la de los correos ya enviados y la que la app Android abrirá
+también como App Link. La fijan `PaginaRestablecerTest` —que abre el enlace que compone `EmailService`— y
+`PerfilProdTest`. El HTML no está en la carpeta pública: solo se sirve por esa ruta, con sus cabeceras.
+
+**Qué hace el script**, en el navegador:
+
+1. Lee el token de la dirección y **lo borra de la barra** con `history.replaceState`, en cuanto carga.
+   Si no hay token, no enseña el formulario.
+2. Valida con las mismas reglas que `RestablecerPasswordRequest`: no en blanco (lo mismo que `@NotBlank`,
+   que usa `String.isBlank()`), de 8 a 100 caracteres, y las dos contraseñas iguales.
+3. Manda `POST /api/auth/restablecer-password` con `Content-Type: application/json` y el cuerpo del
+   contrato, `{"token": "…", "nuevaPassword": "…"}`. El botón queda desactivado mientras.
+4. Enseña uno de estos mensajes:
+
+| Respuesta | Mensaje |
+|---|---|
+| `204` | «Contraseña cambiada. Ya puedes iniciar sesión en la app». El formulario desaparece |
+| `400 TOKEN_INVALIDO` —caducado, ya usado o mal copiado—, o una dirección sin token | «Este enlace no es válido o ha caducado. Pide uno nuevo desde la app.». El mismo para todos los casos; el formulario desaparece |
+| `429` | «Has hecho demasiados intentos seguidos. Espera unos minutos y vuelve a probar.» |
+| Cualquier otra —también el `403 CUENTA_BLOQUEADA`— o un fallo de red | «No se ha podido cambiar la contraseña. Inténtalo de nuevo dentro de un rato.» |
+
+El `429` no puede llegar hoy, porque este endpoint no está en el límite de intentos (§17). La página lo
+trata igualmente por si algún día entra. Sin JavaScript no se envía nada: el botón empieza desactivado y
+los campos no llevan `name`, así que un envío nativo del formulario no se llevaría ninguna contraseña.
+
+**Cabeceras de seguridad, solo de esta página** (no las llevan ni su CSS, ni su JS, ni la API):
+
+| Cabecera | Valor | Por qué |
+|---|---|---|
+| `Referrer-Policy` | `no-referrer` | Sin ella, las peticiones del CSS y del JS —y cualquier enlace que se siguiera— mandarían la dirección con el token en `Referer` |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` | Solo recursos propios, sin scripts ni estilos en línea: algo inyectado no podría cargar código de fuera, mandar el formulario a otro sitio, cambiar la base de las direcciones ni enmarcar la página en otra web. El `fetch` cae en `default-src 'self'` |
+| `Cache-Control` | `no-store` | La dirección con el token sería la clave de la entrada en la caché del navegador o de un proxy |
+| `X-Content-Type-Options` | `nosniff` | Spring Security ya la pone en todas las respuestas; aquí va explícita, y no se duplica |
+
+**Por qué el token se borra de la dirección.** Mientras está en la barra, se queda en la entrada del
+historial de la pestaña, en un marcador si alguien lo guarda, en una captura de pantalla y en lo que se
+copie y se pegue. Borrado al cargar, solo vive en una variable del script hasta que se envía —en el
+cuerpo del `POST`, nunca en una dirección— y se descarta después. La prueba de humo lo comprobó en Edge: la
+barra se queda en `/restablecer-password` y el token no aparece en el historial del perfil. Lo que el
+script no puede borrar es la petición que ya hizo el navegador al abrir el enlace: por eso **el servidor
+no lee el token en el `GET`**, ningún log propio escribe la query string —todos usan `getRequestURI()`—,
+no hay log de accesos de Tomcat, y producción no tiene `DEBUG` en `DispatcherServlet` ni en
+`FilterChainProxy`, que citan la dirección con la query (`PerfilProdTest`). Lo que registre el proxy de
+Railway queda fuera de la aplicación (§23, *Lista para el despliegue*). Y el enlace, en cualquier caso,
+caduca en una hora y vale una sola vez.
 
 ---
 
@@ -1759,7 +1818,7 @@ evento=LOGIN resultado=CREDENCIALES_INVALIDAS usuario=42 ip=203.0.113.7
 
 | `evento` | Cuándo | `resultado` posibles |
 |---|---|---|
-| `REGISTRO` | Alta de ciudadano o de protectora | `OK`, `EMAIL_YA_REGISTRADO` |
+| `REGISTRO` | Alta de ciudadano o de protectora | `OK`, `EMAIL_DUPLICADO` (el mismo código que el `409` de la API) |
 | `LOGIN` | Cada intento | `OK`, `CREDENCIALES_INVALIDAS`, `CUENTA_BLOQUEADA`, `PROTECTORA_PENDIENTE`, `PROTECTORA_RECHAZADA` |
 | `LOGOUT` | Cierre de sesión | `OK`, `TOKEN_INVALIDO` |
 | `RECUPERACION_SOLICITADA` | `POST /recuperar-password` | `OK`, `SIN_CUENTA` |
@@ -2773,6 +2832,11 @@ del informe de seguridad en el marco del ENS (C1, C2, C6, C8, C9, D4 y C16) y de
 en producción. Lo que afecta a cada endpoint está en su sección; aquí, el correo, el despliegue, la
 lista de variables de producción, la lista para el despliegue y lo que queda abierto.
 
+Después se añadió la **página a la que lleva el enlace del correo de recuperación**,
+`GET /restablecer-password`, que antes no existía: el enlace apuntaba a una pantalla del panel Thymeleaf
+que nunca se construyó. Está descrita en §2; aquí, la base de su enlace (`APP_URL_PUBLICA`) y lo que hay
+que comprobar al desplegar.
+
 ### Correo: independiente del proveedor
 
 El correo sale por la interfaz `EmailSender`, y el perfil decide la implementación:
@@ -2825,9 +2889,11 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | TLS hasta PostgreSQL | `sslmode=require` (`DB_SSLMODE`): cifrado o no hay conexión | D4 |
 | Cabeceras del proxy | `server.forward-headers-strategy=native`: la IP del cliente no se falsifica con `X-Forwarded-For` | C1 |
 | Correo | `ResendEmailSender`; sin `RESEND_API_KEY` o sin `MAIL_FROM` no arranca | — |
+| Enlace del correo de recuperación | `APP_URL_PUBLICA` + `/restablecer-password`; sin la variable, o si no empieza por `https://`, no arranca | — (RNF-04) |
+| La query string del enlace, fuera de los logs | Sin log de accesos de Tomcat; `logging.level.root=WARN` y ningún `DEBUG` en `org.springframework.web`, `org.springframework.security` ni Tomcat | — |
 
-**Dos comprobaciones quedan para Railway**, la de C1 y la de D4, porque dependen de la plataforma y no
-se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
+**Tres comprobaciones quedan para Railway**, la de C1, la de D4 y la de la página del enlace con su
+dominio real, porque dependen de la plataforma y no se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
 el despliegue*, más abajo.
 
 ### Variables de entorno de producción
@@ -2848,7 +2914,7 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `JWT_RESET_EXPIRATION` | Opcional | Validez del enlace de recuperación |
 | `RESEND_API_KEY` | Obligatoria | Clave de la API de Resend, solo de envío |
 | `MAIL_FROM` | Obligatoria | Remitente, de un dominio verificado en Resend |
-| `APP_URL_RESTABLECER` | Obligatoria | URL `https` de la pantalla de restablecer la contraseña, la del enlace del correo |
+| `APP_URL_PUBLICA` | Obligatoria | Base `https` pública de la aplicación, sin ruta (`https://<dominio>`): la del enlace del correo de recuperación, al que se añade la ruta fija `/restablecer-password`. Sin ella, o si no empieza por `https://`, no arranca |
 | `APP_CORS_ORIGENES` | Obligatoria | Orígenes autorizados del cliente |
 | `FOTOS_DIR` | Obligatoria | Punto de montaje del volumen de fotos |
 | `APP_FOTOS_URL_PUBLICA` | Obligatoria | Base `https` de las URLs de las fotos |
@@ -2862,25 +2928,29 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `SPRING_PROFILES_ACTIVE` | La fija la imagen | `prod` |
 
 **Ya no se usan en producción**, y se quitan de Railway: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`,
-`MAIL_PASSWORD` (el SMTP salió del perfil `prod`) y `MAIL_REMITENTE` (sustituida por `MAIL_FROM`).
+`MAIL_PASSWORD` (el SMTP salió del perfil `prod`), `MAIL_REMITENTE` (sustituida por `MAIL_FROM`) y
+`APP_URL_RESTABLECER` (sustituida por `APP_URL_PUBLICA`, que es la base y no la dirección entera).
 
 ### Lista para el despliegue
 
-Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3 y 4 son las dos
+Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3, 4 y 5 son las
 comprobaciones que no se pueden hacer en local.
 
-1. **Crear** en el servicio de la API las dos variables del correo:
+1. **Crear** en el servicio de la API las dos variables del correo y la base de su enlace:
 
    | Variable | Valor |
    |---|---|
    | `RESEND_API_KEY` | La clave de la API de Resend, con permiso solo de envío |
    | `MAIL_FROM` | El remitente, de un dominio verificado en Resend |
+   | `APP_URL_PUBLICA` | La base `https` pública de la API, **sin ruta**: `https://<dominio>`. El correo le añade `/restablecer-password`; con `https://<dominio>/restablecer-password` el enlace llevaría la ruta dos veces |
 
-   Sin cualquiera de las dos, la aplicación no arranca (*Correo*, arriba).
+   Sin cualquiera de las tres, o con `APP_URL_PUBLICA` sin `https://`, la aplicación no arranca, con un
+   mensaje que nombra la variable y nunca su valor (*Correo*, arriba).
 
-2. **Borrar** las cinco que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
-   `MAIL_USER` y `MAIL_PASSWORD`. No impiden arrancar, pero `MAIL_PASSWORD` es un secreto que ya no sirve
-   para nada y que habría que seguir custodiando (D5 del informe ENS).
+2. **Borrar** las seis que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
+   `MAIL_USER`, `MAIL_PASSWORD` y, si se llegó a crear, `APP_URL_RESTABLECER`. No impiden arrancar, pero
+   `MAIL_PASSWORD` es un secreto que ya no sirve para nada y que habría que seguir custodiando (D5 del
+   informe ENS), y `APP_URL_RESTABLECER` se confunde con la nueva.
 
 3. **Comprobar C1 con el registro de auditoría de C2.** Ya desplegado, un login fallido —con un email
    que no exista, que no crea nada— desde **dos clientes con IP públicas distintas**, por ejemplo la red
@@ -2907,6 +2977,21 @@ comprobaciones que no se pueden hacer en local.
      Por el proxy público, la conexión no se abre sin TLS.
    - Queda **escrita la justificación** —qué se comprobó, cuándo, y por qué en ese caso basta la red
      privada— en esta sección y en D4 del informe ENS. Sin ella, `disable` es justo lo que D4 cerró.
+
+5. **Comprobar la página del enlace.** Pedir la recuperación de una cuenta de prueba con un buzón real y
+   abrir el enlace del correo:
+   - Tiene que empezar por `https://<dominio>/restablecer-password?token=` —la base es
+     `APP_URL_PUBLICA`, sin la ruta dos veces— y la página tiene que cargar con su estilo. Que cargue el
+     estilo prueba que la política de contenido deja pasar el CSS y el JS propios.
+   - En las herramientas de desarrollo del navegador, la respuesta lleva las cuatro cabeceras de §2
+     (`Referrer-Policy`, `Content-Security-Policy`, `Cache-Control: no-store`, `nosniff`) y, por ir sobre
+     `https`, también `Strict-Transport-Security`. La barra de direcciones se queda en
+     `/restablecer-password`, sin el token.
+   - Cambiar la contraseña desde la página e iniciar sesión con la nueva en la app.
+   - En los logs HTTP de Railway, buscar esa petición. Si la ruta aparece con `?token=…`, el proxy de
+     Railway guarda la query string, y la aplicación no lo puede evitar. Queda como riesgo residual acotado:
+     ese log solo lo leen los miembros del proyecto en Railway, y el enlace caduca en una hora y vale una
+     sola vez —para entonces ya está usado—. Se anota aquí y en el informe ENS.
 
 ### Riesgos residuales y limitaciones conocidas
 

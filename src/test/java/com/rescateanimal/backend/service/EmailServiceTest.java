@@ -11,6 +11,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,7 +23,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class EmailServiceTest {
 
-    private static final String URL = "https://animalia.test/restablecer-password";
+    private static final String BASE = "https://animalia.test";
+    /** La página del enlace: la base más la ruta fija, que no cambia (App Links). */
+    private static final String URL = BASE + "/restablecer-password";
     private static final String DESTINATARIO = "destinataria.de.prueba@example.com";
 
     @Mock
@@ -31,7 +34,7 @@ class EmailServiceTest {
     @Test
     @DisplayName("El correo de recuperación lleva el enlace con el token codificado, en texto y en HTML con el nombre escapado")
     void componeElCorreoDeRecuperacion() {
-        new EmailService(emailSender, URL).enviarEnlaceRecuperacion(DESTINATARIO, "<b>Ana</b>", "a+b/c=");
+        new EmailService(emailSender, BASE, true).enviarEnlaceRecuperacion(DESTINATARIO, "<b>Ana</b>", "a+b/c=");
 
         ArgumentCaptor<CorreoSaliente> correo = ArgumentCaptor.forClass(CorreoSaliente.class);
         verify(emailSender).enviar(correo.capture());
@@ -56,7 +59,7 @@ class EmailServiceTest {
     void unNombreConEnlaceNoLlegaComoEnlace() {
         String nombre = "<b>Ana</b> <a href=\"https://suplantacion.example/\">pulsa aqui</a>";
 
-        new EmailService(emailSender, URL).enviarEnlaceRecuperacion(DESTINATARIO, nombre, "t");
+        new EmailService(emailSender, BASE, true).enviarEnlaceRecuperacion(DESTINATARIO, nombre, "t");
 
         ArgumentCaptor<CorreoSaliente> correo = ArgumentCaptor.forClass(CorreoSaliente.class);
         verify(emailSender).enviar(correo.capture());
@@ -73,11 +76,50 @@ class EmailServiceTest {
     }
 
     @Test
+    @DisplayName("La base del enlace sale de la propiedad y lleva siempre la misma ruta, aunque la base acabe en barra")
+    void laBaseSaleDeLaPropiedad() {
+        new EmailService(emailSender, " http://localhost:8081/ ", false).enviarEnlaceRecuperacion(DESTINATARIO, "Ana", "t");
+
+        ArgumentCaptor<CorreoSaliente> correo = ArgumentCaptor.forClass(CorreoSaliente.class);
+        verify(emailSender).enviar(correo.capture());
+        assertThat(correo.getValue().texto()).contains("\nhttp://localhost:8081/restablecer-password?token=t\n");
+        assertThat(correo.getValue().html()).contains("<a href=\"http://localhost:8081/restablecer-password?token=t\">");
+    }
+
+    @Test
+    @DisplayName("Sin base del enlace no arranca, en ningún perfil, y el mensaje nombra la variable")
+    void sinBaseNoArranca() {
+        for (String vacia : new String[]{null, "", "   "}) {
+            assertThatThrownBy(() -> new EmailService(emailSender, vacia, false))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("APP_URL_PUBLICA");
+        }
+    }
+
+    @Test
+    @DisplayName("Si se exige https, una base que no empieza por https:// no arranca, y el mensaje no enseña el valor")
+    void sinHttpsNoArrancaSiSeExige() {
+        for (String base : new String[]{"http://enlace-sin-cifrar.test", "enlace-sin-cifrar.test", "HTTP://enlace-sin-cifrar.test"}) {
+            assertThatThrownBy(() -> new EmailService(emailSender, base, true))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("APP_URL_PUBLICA")
+                    .hasMessageContaining("https://")
+                    .hasMessageNotContaining("enlace-sin-cifrar");
+        }
+    }
+
+    @Test
+    @DisplayName("Sin exigir https —fuera de prod—, la base http de desarrollo vale")
+    void httpValeFueraDeProd() {
+        assertThatCode(() -> new EmailService(emailSender, "http://localhost:8081", false)).doesNotThrowAnyException();
+    }
+
+    @Test
     @DisplayName("Si el proveedor no lo acepta, no sale ninguna excepción")
     void unRechazoNoSePropaga() {
         when(emailSender.enviar(any())).thenReturn(false);
 
-        assertThatCode(() -> new EmailService(emailSender, URL).enviarEnlaceRecuperacion(DESTINATARIO, "Ana", "t"))
+        assertThatCode(() -> new EmailService(emailSender, BASE, true).enviarEnlaceRecuperacion(DESTINATARIO, "Ana", "t"))
                 .doesNotThrowAnyException();
     }
 
@@ -86,7 +128,7 @@ class EmailServiceTest {
     void unErrorInesperadoNoSePropaga(CapturedOutput salida) {
         when(emailSender.enviar(any())).thenThrow(new IllegalStateException("fallo con " + DESTINATARIO));
 
-        assertThatCode(() -> new EmailService(emailSender, URL).enviarEnlaceRecuperacion(DESTINATARIO, "Ana", "t"))
+        assertThatCode(() -> new EmailService(emailSender, BASE, true).enviarEnlaceRecuperacion(DESTINATARIO, "Ana", "t"))
                 .doesNotThrowAnyException();
         assertThat(salida).contains("Fallo inesperado al enviar el correo RECUPERACION_PASSWORD: IllegalStateException")
                 .doesNotContain(DESTINATARIO);

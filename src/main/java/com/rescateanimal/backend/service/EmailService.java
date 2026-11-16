@@ -20,14 +20,55 @@ import java.nio.charset.StandardCharsets;
 @Service
 public class EmailService {
 
+    /** La variable de entorno de la base del enlace en producción. */
+    static final String VARIABLE_URL_PUBLICA = "APP_URL_PUBLICA";
+
+    /**
+     * La ruta del enlace: la de PaginaRestablecerController. Va con el mismo
+     * literal y no con su constante porque un servicio no depende de un
+     * controller; que coinciden lo comprueba PaginaRestablecerTest abriendo el
+     * enlace que sale de aquí. No cambia: es la de los correos ya enviados y la
+     * que la app abrirá como App Link.
+     */
+    static final String RUTA_RESTABLECER = "/restablecer-password";
+
     private final EmailSender emailSender;
     private final String urlRestablecer;
 
+    /**
+     * @param urlPublica  la base del enlace, sin ruta: app.web.url-publica
+     * @param exigirHttps app.web.exigir-https, que solo prod activa
+     */
     public EmailService(EmailSender emailSender,
-                        @Value("${app.mail.url-restablecer:http://localhost:8081/restablecer-password}")
-                        String urlRestablecer) {
+                        @Value("${app.web.url-publica:http://localhost:8081}") String urlPublica,
+                        @Value("${app.web.exigir-https:false}") boolean exigirHttps) {
         this.emailSender = emailSender;
-        this.urlRestablecer = urlRestablecer;
+        this.urlRestablecer = baseDelEnlace(urlPublica, exigirHttps) + RUTA_RESTABLECER;
+    }
+
+    /**
+     * La base del enlace, sin la barra final si la trae.
+     *
+     * NO ARRANCA SIN ELLA, en ningún perfil: el enlace saldría sin dirección y no
+     * abriría nada. Y en prod tiene que empezar por https://: un enlace http
+     * llevaría el token sin cifrar (RNF-04), y quien lo capturara en la red podría
+     * cambiar la contraseña antes que su dueño. El mensaje nombra la variable,
+     * nunca su valor, como el de ResendEmailSender.
+     */
+    static String baseDelEnlace(String urlPublica, boolean exigirHttps) {
+        String base = urlPublica == null ? "" : urlPublica.strip();
+        if (base.isEmpty()) {
+            throw new IllegalStateException("Falta la variable " + VARIABLE_URL_PUBLICA + ": la base pública de la "
+                    + "aplicación, sin ruta (https://<dominio>), a la que apunta el enlace del correo de recuperación");
+        }
+        if (exigirHttps && !base.startsWith("https://")) {
+            throw new IllegalStateException("La variable " + VARIABLE_URL_PUBLICA + " no empieza por https://: el "
+                    + "enlace del correo de recuperación llevaría el token sin cifrar (RNF-04)");
+        }
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base;
     }
 
     /**

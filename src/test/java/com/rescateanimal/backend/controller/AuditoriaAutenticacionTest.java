@@ -84,6 +84,24 @@ class AuditoriaAutenticacionTest {
         assertThat(salida.getAll()).doesNotContain(email).doesNotContain(token);
     }
 
+    @Test
+    @DisplayName("Un registro con un email ya usado deja EMAIL_DUPLICADO, el mismo código que la respuesta 409")
+    void registroDuplicadoConElCodigoDeLaApi(CapturedOutput salida) throws Exception {
+        String cuerpo = """
+                {"nombre":"Auditada","email":"%s","password":"passw0rd123"}
+                """.formatted(email);
+        assertThat(post("/api/auth/registro/ciudadano", null, cuerpo).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> repetido = post("/api/auth/registro/ciudadano", null, cuerpo);
+
+        assertThat(repetido.statusCode()).isEqualTo(409);
+        String codigo = JsonPath.read(repetido.body(), "$.codigo");
+        assertThat(codigo).isEqualTo("EMAIL_DUPLICADO");
+        assertThat(salida.getOut().lines().filter(linea -> linea.contains("evento=REGISTRO")))
+                .anyMatch(l -> l.contains("evento=REGISTRO resultado=" + codigo + " usuario=- ip=127.0.0.1"));
+        assertThat(salida.getAll()).doesNotContain(email);
+    }
+
     private String login(String password) {
         return """
                 {"email":"%s","password":"%s"}
