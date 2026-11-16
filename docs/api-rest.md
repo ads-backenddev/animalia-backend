@@ -1759,7 +1759,7 @@ evento=LOGIN resultado=CREDENCIALES_INVALIDAS usuario=42 ip=203.0.113.7
 
 | `evento` | Cuándo | `resultado` posibles |
 |---|---|---|
-| `REGISTRO` | Alta de ciudadano o de protectora | `OK`, `EMAIL_YA_REGISTRADO` |
+| `REGISTRO` | Alta de ciudadano o de protectora | `OK`, `EMAIL_DUPLICADO` (el mismo código que el `409` de la API) |
 | `LOGIN` | Cada intento | `OK`, `CREDENCIALES_INVALIDAS`, `CUENTA_BLOQUEADA`, `PROTECTORA_PENDIENTE`, `PROTECTORA_RECHAZADA` |
 | `LOGOUT` | Cierre de sesión | `OK`, `TOKEN_INVALIDO` |
 | `RECUPERACION_SOLICITADA` | `POST /recuperar-password` | `OK`, `SIN_CUENTA` |

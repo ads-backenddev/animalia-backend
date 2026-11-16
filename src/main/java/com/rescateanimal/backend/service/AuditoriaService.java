@@ -42,14 +42,23 @@ public class AuditoriaService {
         REGISTRO, LOGIN, LOGOUT, RECUPERACION_SOLICITADA, PASSWORD_RESTABLECIDA, LIMITE_INTENTOS
     }
 
-    /** Con qué resultado. OK es el único que no es un rechazo. */
+    /**
+     * Con qué resultado. OK es el único que no es un rechazo.
+     *
+     * Un rechazo que la API también devuelve se llama aquí igual que su código
+     * de error (CREDENCIALES_INVALIDAS, CUENTA_BLOQUEADA, PROTECTORA_PENDIENTE,
+     * PROTECTORA_RECHAZADA, EMAIL_DUPLICADO, TOKEN_INVALIDO), para cruzar el log
+     * con la respuesta sin una tabla de equivalencias. TOKEN_YA_USADO, SIN_CUENTA
+     * y BLOQUEADO_POR_* son más finos que la respuesta a propósito: la API no los
+     * distingue para no dar pistas a quien llama, y el log sí.
+     */
     public enum Resultado {
         OK,
         CREDENCIALES_INVALIDAS,
         CUENTA_BLOQUEADA,
         PROTECTORA_PENDIENTE,
         PROTECTORA_RECHAZADA,
-        EMAIL_YA_REGISTRADO,
+        EMAIL_DUPLICADO,
         SIN_CUENTA,
         TOKEN_INVALIDO,
         TOKEN_YA_USADO,
