@@ -153,7 +153,7 @@ public class FotoService {
     @Transactional(readOnly = true)
     public void exigirPropia(String url, Long usuarioId) {
         String nombre = almacen.nombreDe(url).orElseThrow(() ->
-                new FotoUrlNoValidaException("la foto debe ser una URL devuelta por POST /api/fotos"));
+                new FotoUrlNoValidaException("la foto debe ser la ruta /fotos/<nombre> que devuelve POST /api/fotos"));
         if (!fotoRepository.existsByNombreAndUsuarioId(nombre, usuarioId)) {
             throw new FotoUrlNoValidaException("la foto no existe o la ha subido otro usuario");
         }

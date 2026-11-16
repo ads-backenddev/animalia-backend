@@ -602,13 +602,13 @@ class AdminServiceTest {
             avistamiento.setId(ID_PUBLICACION);
             avistamiento.setEstado(EstadoAvistamiento.VISIBLE);
             avistamiento.setUsuario(usuario(8L, Rol.CIUDADANO, true));
-            avistamiento.setFotoUrl("https://fotos.test/fotos/visto.jpg");
+            avistamiento.setFotoUrl("/fotos/visto.jpg");
             when(avistamientoRepository.findById(ID_PUBLICACION)).thenReturn(Optional.of(avistamiento));
 
             admin.retirarPublicacion(TipoContenido.AVISTAMIENTO, ID_PUBLICACION, ID_ADMIN);
 
             assertThat(avistamiento.getFotoUrl()).isNull();
-            verify(fotoService).retirarDeAvistamientoModerado("https://fotos.test/fotos/visto.jpg", 8L, ID_PUBLICACION);
+            verify(fotoService).retirarDeAvistamientoModerado("/fotos/visto.jpg", 8L, ID_PUBLICACION);
         }
 
         @Test
@@ -617,7 +617,7 @@ class AdminServiceTest {
             Avistamiento avistamiento = new Avistamiento();
             avistamiento.setId(ID_PUBLICACION);
             avistamiento.setEstado(EstadoAvistamiento.ELIMINADO);
-            avistamiento.setFotoUrl("https://fotos.test/fotos/visto.jpg");
+            avistamiento.setFotoUrl("/fotos/visto.jpg");
             when(avistamientoRepository.findById(ID_PUBLICACION)).thenReturn(Optional.of(avistamiento));
 
             admin.retirarPublicacion(TipoContenido.AVISTAMIENTO, ID_PUBLICACION, ID_ADMIN);

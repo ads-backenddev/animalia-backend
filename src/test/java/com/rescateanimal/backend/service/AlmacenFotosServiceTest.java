@@ -16,8 +16,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AlmacenFotosServiceTest {
 
-    private static final String BASE = "https://fotos.test/fotos";
-
     @TempDir
     Path carpeta;
 
@@ -25,7 +23,7 @@ class AlmacenFotosServiceTest {
 
     @BeforeEach
     void preparar() {
-        almacen = new AlmacenFotosService(carpeta.toString(), BASE, true);
+        almacen = new AlmacenFotosService(carpeta.toString());
     }
 
     @Nested
@@ -33,25 +31,10 @@ class AlmacenFotosServiceTest {
     class Arranque {
 
         @Test
-        @DisplayName("Exigiendo https, una base http no deja arrancar")
-        void baseHttpConExigenciaFalla() {
-            assertThatThrownBy(() -> new AlmacenFotosService(carpeta.toString(), "http://x/fotos", true))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("https");
-        }
-
-        @Test
-        @DisplayName("Sin exigir https, la base http de desarrollo vale")
-        void baseHttpSinExigenciaArranca() {
-            AlmacenFotosService local = new AlmacenFotosService(carpeta.toString(), "http://localhost:8080/fotos/", false);
-            assertThat(local.urlDe("a")).isEqualTo("http://localhost:8080/fotos/a");
-        }
-
-        @Test
         @DisplayName("Crea la carpeta si no existe")
         void creaLaCarpeta() {
             Path nueva = carpeta.resolve("no/existe/aun");
-            new AlmacenFotosService(nueva.toString(), BASE, true);
+            new AlmacenFotosService(nueva.toString());
             assertThat(nueva).isDirectory();
         }
     }
@@ -106,16 +89,31 @@ class AlmacenFotosServiceTest {
         assertThat(almacen.borrar(nombre)).isTrue();
     }
 
+    @Test
+    @DisplayName("La URL de una foto es la ruta relativa /fotos/<nombre>, sin base")
+    void urlRelativa() {
+        String nombre = "3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
+
+        assertThat(almacen.urlDe(nombre)).isEqualTo("/fotos/" + nombre);
+        assertThat(almacen.nombreDe("/fotos/" + nombre)).contains(nombre);
+    }
+
     @ParameterizedTest
-    @DisplayName("Una URL ajena al almacén no da nombre")
+    @DisplayName("Ni una URL absoluta —tampoco con /fotos/ y un nombre válido— ni otra ruta dan nombre")
     @ValueSource(strings = {
             "https://otro.test/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
-            "https://fotos.test/fotosx/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
-            "https://fotos.test/fotos/sub/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
-            "https://fotos.test/fotos/",
-            "https://fotos.test/fotos"
+            "http://localhost:8080/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "//otro.test/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "/fotosx/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "/fotos/sub/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg?x=1",
+            "/fotos/../3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg",
+            "/fotos/",
+            "/fotos"
     })
-    void urlAjena(String url) {
+    void urlQueNoEsDeLasNuestras(String url) {
         assertThat(almacen.nombreDe(url)).isEmpty();
     }
 }

@@ -155,6 +155,16 @@ class PerfilProdTest {
     }
 
     @Test
+    @DisplayName("Las fotos no tienen base pública: su URL es /fotos/<nombre>")
+    void fotosSinBasePublica() {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
+            Environment entorno = contexto.getEnvironment();
+            assertThat(entorno.containsProperty("app.fotos.url-publica")).isFalse();
+            assertThat(entorno.containsProperty("app.fotos.exigir-https")).isFalse();
+        });
+    }
+
+    @Test
     @DisplayName("El Dockerfile arranca la imagen con el perfil prod")
     void dockerfileConPerfilProd() throws Exception {
         assertThat(Files.readAllLines(Path.of("Dockerfile"), StandardCharsets.UTF_8))
