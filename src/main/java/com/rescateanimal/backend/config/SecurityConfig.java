@@ -1,5 +1,6 @@
 package com.rescateanimal.backend.config;
 
+import com.rescateanimal.backend.controller.PaginaRestablecerController;
 import com.rescateanimal.backend.security.JwtAuthFilter;
 import com.rescateanimal.backend.security.LimiteIntentosAutenticacionFilter;
 import lombok.RequiredArgsConstructor;
@@ -85,6 +86,11 @@ public class SecurityConfig {
                         // puede mandar la cabecera Authorization. Solo GET; subirlas
                         // (POST /api/fotos) sigue exigiendo autenticación.
                         .requestMatchers(HttpMethod.GET, "/fotos/*").permitAll()
+                        // La página del enlace del correo de recuperación, y su CSS y
+                        // su JS (static/web/): quien la abre no tiene sesión, solo el
+                        // token del enlace, que va luego en el cuerpo del POST a
+                        // /api/auth/restablecer-password.
+                        .requestMatchers(HttpMethod.GET, PaginaRestablecerController.RUTA, "/web/**").permitAll()
                         .anyRequest().authenticated())
 
                 // Sin token válido se responde 401 seco, en vez del formulario de
