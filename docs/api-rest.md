@@ -134,10 +134,19 @@ límite diario*.
 Las fotos se suben en dos pasos:
 
 1. **`POST /api/fotos`** (autenticado, `multipart/form-data`, parte `archivo`) recibe el archivo y
-   responde `201` con `{ "url": "https://<dominio>/fotos/<uuid>.jpg" }`, la misma URL en `Location`.
+   responde `201` con `{ "url": "/fotos/<uuid>.jpg" }`, la misma ruta en `Location`.
    Es el **único endpoint de la API que recibe archivos**.
-2. El cliente pone esa URL en el campo `fotoUrl` del perfil, la alerta, el avistamiento o el animal.
+2. El cliente pone esa ruta en el campo `fotoUrl` del perfil, la alerta, el avistamiento o el animal.
    Esos endpoints siguen recibiendo JSON y no cambian.
+
+**La URL de una foto es la ruta relativa `/fotos/<nombre>`**, en la subida, en cada `fotoUrl` que
+devuelve la API y en la base de datos. **Cada cliente la completa con su propia URL base**: la app
+Android, con la del servidor al que habla (`http://10.0.2.2:8080` en el emulador, el dominio de
+producción en Railway); el panel web la usa tal cual, porque lo sirve el mismo origen. Antes se
+guardaba y se devolvía la URL absoluta con una base configurada en el servidor
+(`app.fotos.url-publica`), y esa base no podía valer a la vez para el emulador —donde `localhost` es
+el propio teléfono—, para el PC —donde `10.0.2.2` no existe— ni para un cambio de dominio. La
+migración `V20` convirtió las filas que había (§23).
 
 Lo que se acepta en la subida:
 
@@ -152,7 +161,7 @@ Lo que se acepta en la subida:
   coordenadas GPS de donde se hizo la foto— y con el lado mayor reducido a 2048 px si lo supera.
   Como la orientación también es un dato EXIF, **el cliente debe enviar la imagen ya girada**.
 
-Las fotos se sirven en **`GET /fotos/{nombre}`**, la URL que devolvió la subida. Es **público, sin
+Las fotos se sirven en **`GET /fotos/{nombre}`**, la ruta que devolvió la subida. Es **público, sin
 token**, porque una etiqueta `<img>` no puede mandar la cabecera `Authorization`; lo que impide
 recorrerlas es que el nombre es un UUID aleatorio. Responde con `Cache-Control: public,
 max-age=31536000, immutable` —un archivo no cambia nunca; una foto nueva lleva un nombre nuevo— y
@@ -160,13 +169,15 @@ max-age=31536000, immutable` —un archivo no cambia nunca; una foto nueva lleva
 perfil de una cuenta anonimizada) deja de servirse en el mismo momento, aunque su archivo tarde en
 desaparecer del disco.
 
-**`fotoUrl` solo admite una URL devuelta por `POST /api/fotos` a quien la envía.** Cualquier otra
-cosa devuelve `400` `VALIDACION` con `errores.fotoUrl`: una URL externa —aunque sea `https`—,
-`javascript:`, `data:`, una ruta relativa, o la foto de **otro** usuario copiada de una respuesta
-pública. Los motivos: una foto externa no se puede borrar en la baja de su dueño (RF-19) y deja al
-servidor ajeno ver la IP de quien la carga; y una foto ajena haría que la baja de su dueño borrase
-la imagen de quien la copió. Como la base pública es `https` en producción (el arranque falla si no),
-toda `fotoUrl` aceptada allí es `https`.
+**`fotoUrl` solo admite la ruta `/fotos/<nombre>` que `POST /api/fotos` devolvió a quien la envía.**
+Cualquier otra cosa devuelve `400` `VALIDACION` con `errores.fotoUrl`: **cualquier URL absoluta** —una
+externa, aunque sea `https`, y también la propia foto con la base del servidor delante
+(`https://<dominio>/fotos/<nombre>`)—, `javascript:`, `data:`, otra ruta, o la foto de **otro** usuario
+copiada de una respuesta pública. Los motivos: una foto externa no se puede borrar en la baja de su
+dueño (RF-19) y deja al servidor ajeno ver la IP de quien la carga; una foto ajena haría que la baja de
+su dueño borrase la imagen de quien la copió; y una URL absoluta, aunque sea nuestra, volvería a
+guardar una dirección que solo sirve a un cliente. Lo comprueban los cuatro services que reciben
+`fotoUrl` —usuario, alerta, avistamiento y animal— con la misma regla (`FotoService.exigirPropia`).
 
 Reenviar sin cambios la foto que ya tiene un perfil o un animal **no** se vuelve a comprobar: el
 cliente manda el recurso entero al editarlo, y una foto anterior a `/api/fotos` no debe impedir
@@ -2505,12 +2516,13 @@ por `created_at` para la limpieza y ninguno por `usuario_id`, porque nada busca 
 | Variable | Producción | Por defecto (desarrollo) |
 |---|---|---|
 | `FOTOS_DIR` | **Obligatoria**: el punto de montaje del volumen | `./uploads` |
-| `APP_FOTOS_URL_PUBLICA` | **Obligatoria y `https`**, o la aplicación no arranca | `http://localhost:8080/fotos` |
 | `FOTOS_LIMPIEZA_CRON` | Opcional | `0 30 4 * * *`; `-` la desactiva |
 | `FOTOS_LIMITE_DIARIO` | Opcional | `25` subidas por usuario y día |
 
 La aplicación tampoco arranca si la carpeta no admite escritura, en vez de descubrirlo con la primera
-subida. Para el emulador de Android en local, la base pública es `http://10.0.2.2:8080/fotos`.
+subida. **Ya no hay base pública de las fotos**: `APP_FOTOS_URL_PUBLICA` (`app.fotos.url-publica`) y
+`app.fotos.exigir-https` desaparecieron con la ruta relativa (§1, *Fotos*). Cada cliente pone su base:
+la app, la de su servidor; el panel, ninguna.
 
 ### Despliegue
 
@@ -2894,6 +2906,7 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | Correo | `ResendEmailSender`; sin `RESEND_API_KEY` o sin `MAIL_FROM` no arranca | — |
 | Enlace del correo de recuperación | `APP_URL_PUBLICA` + `/restablecer-password`; sin la variable, o si no empieza por `https://`, no arranca | — (RNF-04) |
 | La query string del enlace, fuera de los logs | Sin log de accesos de Tomcat; `logging.level.root=WARN` y ningún `DEBUG` en `org.springframework.web`, `org.springframework.security` ni Tomcat | — |
+| Fotos sin base pública | Ni `app.fotos.url-publica` ni `app.fotos.exigir-https`: la URL de una foto es `/fotos/<nombre>` (§1) | — |
 
 **Tres comprobaciones quedan para Railway**, la de C1, la de D4 y la de la página del enlace con su
 dominio real, porque dependen de la plataforma y no se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
@@ -2920,7 +2933,6 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `APP_URL_PUBLICA` | Obligatoria | Base `https` pública de la aplicación, sin ruta (`https://<dominio>`): la del enlace del correo de recuperación, al que se añade la ruta fija `/restablecer-password`. Sin ella, si no empieza por `https://` o si lleva ruta, query o fragmento, no arranca |
 | `APP_CORS_ORIGENES` | Obligatoria | Orígenes autorizados del cliente |
 | `FOTOS_DIR` | Obligatoria | Punto de montaje del volumen de fotos |
-| `APP_FOTOS_URL_PUBLICA` | Obligatoria | Base `https` de las URLs de las fotos |
 | `FOTOS_LIMITE_DIARIO`, `FOTOS_LIMPIEZA_CRON` | Opcionales | Cupo diario de subidas y hora de la limpieza |
 | `MATCHES_LIMITE_DIARIO`, `AVISTAMIENTOS_LIMITE_DIARIO_POR_ALERTA` | Opcionales | Cupos diarios de matches de adopción y de avistamientos por alerta |
 | `AVISTAMIENTOS_TAMANYO_FEED`, `ADOPCION_TAMANYO_FEED` | Opcionales | Tamaño de las tandas de los feeds |
@@ -2931,8 +2943,9 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 | `SPRING_PROFILES_ACTIVE` | La fija la imagen | `prod` |
 
 **Ya no se usan en producción**, y se quitan de Railway: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`,
-`MAIL_PASSWORD` (el SMTP salió del perfil `prod`), `MAIL_REMITENTE` (sustituida por `MAIL_FROM`) y
-`APP_URL_RESTABLECER` (sustituida por `APP_URL_PUBLICA`, que es la base y no la dirección entera).
+`MAIL_PASSWORD` (el SMTP salió del perfil `prod`), `MAIL_REMITENTE` (sustituida por `MAIL_FROM`),
+`APP_URL_RESTABLECER` (sustituida por `APP_URL_PUBLICA`, que es la base y no la dirección entera) y
+`APP_FOTOS_URL_PUBLICA` (las fotos van con la ruta relativa `/fotos/<nombre>`, §1).
 
 ### Lista para el despliegue
 
@@ -2952,10 +2965,14 @@ comprobaciones que no se pueden hacer en local.
    el esquema, el dominio y el puerto: una ruta —también la propia `/restablecer-password`, si se pega la
    dirección entera—, una query o un fragmento darían un enlace roto.
 
-2. **Borrar** las seis que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
-   `MAIL_USER`, `MAIL_PASSWORD` y, si se llegó a crear, `APP_URL_RESTABLECER`. No impiden arrancar, pero
-   `MAIL_PASSWORD` es un secreto que ya no sirve para nada y que habría que seguir custodiando (D5 del
-   informe ENS), y `APP_URL_RESTABLECER` se confunde con la nueva.
+2. **Borrar** las siete que el perfil `prod` ya no usa: `MAIL_REMITENTE`, `MAIL_HOST`, `MAIL_PORT`,
+   `MAIL_USER`, `MAIL_PASSWORD`, `APP_FOTOS_URL_PUBLICA` y, si se llegó a crear, `APP_URL_RESTABLECER`. No
+   impiden arrancar, pero `MAIL_PASSWORD` es un secreto que ya no sirve para nada y que habría que seguir
+   custodiando (D5 del informe ENS), y las dos de URL se confunden con `APP_URL_PUBLICA`.
+
+   **Las fotos ya publicadas las convierte `V20`** al arrancar: cada `foto_url` absoluta de una foto
+   propia (`…/fotos/<uuid>.jpg|png`) pasa a `/fotos/<uuid>.jpg|png`, sea cual sea su base; las externas,
+   anteriores a `/api/fotos`, no se tocan. No hay que hacer nada a mano.
 
 3. **Comprobar C1 con el registro de auditoría de C2.** Ya desplegado, un login fallido —con un email
    que no exista, que no crea nada— desde **dos clientes con IP públicas distintas**, por ejemplo la red

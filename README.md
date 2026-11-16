@@ -210,7 +210,6 @@ pueden ejecutar sueltas con `-Dtest=NombreDelTest`.
 | `SERVER_PORT` | `8080` | Puerto de la API |
 | `SPRING_PROFILES_ACTIVE` | `default` | Usa `prod` para el perfil de producción. La imagen Docker ya lo fija (`ENV SPRING_PROFILES_ACTIVE=prod` en el `Dockerfile`): no hace falta ponerlo en Railway |
 | `FOTOS_DIR` | `./uploads` | Carpeta de las fotos subidas. **Obligatoria en producción**: el punto de montaje del volumen |
-| `APP_FOTOS_URL_PUBLICA` | `http://localhost:8080/fotos` | Base de las URLs de las fotos. **Obligatoria y `https` en producción** |
 | `FOTOS_LIMITE_DIARIO` | `25` | Subidas de fotos por usuario y día |
 | `AVISTAMIENTOS_LIMITE_DIARIO_POR_ALERTA` | `5` | Avistamientos que un usuario puede registrar al día en una misma alerta |
 | `FOTOS_LIMPIEZA_CRON` | `0 30 4 * * *` | Hora de la limpieza diaria de fotos sin uso (Europe/Madrid); `-` la desactiva |
@@ -235,9 +234,9 @@ y el disco de un contenedor se pierde en cada despliegue: **sin un volumen, cada
 las fotos**. Para configurarlo, en el servicio de la aplicación:
 
 1. **Añadir un volumen** con punto de montaje `/data`.
-2. **Variables**: `FOTOS_DIR=/data/fotos` y `APP_FOTOS_URL_PUBLICA=https://<dominio público del
-   servicio>/fotos`. El dominio tiene que ser estable: las URLs se guardan completas, y si cambia, las
-   fotos ya publicadas dejan de cargar.
+2. **Variable**: `FOTOS_DIR=/data/fotos`. No hay base pública de las fotos: su URL es la ruta relativa
+   `/fotos/<nombre>`, que cada cliente completa con la suya, así que un cambio de dominio no rompe las
+   fotos ya publicadas.
 3. **Una sola réplica.** Un volumen no se comparte entre instancias.
 4. **No hace falta `RAILWAY_RUN_UID=0`.** Railway monta el volumen como root, y la imagen ya lo
    resuelve: `docker-entrypoint.sh` crea `/data/fotos`, se la da al usuario `spring` y arranca la
@@ -315,7 +314,7 @@ avistamientos.
 
 | Bloque | Estado |
 |---|---|
-| Estructura por capas, 16 entidades JPA, esquema versionado con Flyway (`V1`–`V19`), `JPA_DDL_AUTO=validate`, Docker, contrato en `docs/api-rest.md` | Terminado |
+| Estructura por capas, 16 entidades JPA, esquema versionado con Flyway (`V1`–`V20`), `JPA_DDL_AUTO=validate`, Docker, contrato en `docs/api-rest.md` | Terminado |
 | Autenticación y seguridad: JWT con revocación, registro de ciudadano y de protectora, login, logout y recuperación de contraseña, con la página web del enlace del correo (RF-01, RF-13, RF-16, RF-17; §2) | Terminado |
 | Perfil, idioma y baja de cuenta con anonimización (RF-02, RF-18, RF-19) | Terminado |
 | Alertas: publicación, listado y detalle, edición, cierre, retirada por el dueño y moderación, mapa en tiempo real por STOMP, detección de duplicados y bloqueo de fila contra operaciones simultáneas (RF-03, RF-04, RF-11, RF-14, RF-25; §22) | Terminado |
