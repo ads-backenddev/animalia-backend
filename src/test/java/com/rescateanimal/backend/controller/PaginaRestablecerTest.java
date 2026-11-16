@@ -176,6 +176,24 @@ class PaginaRestablecerTest {
         assertThat(pagina.body()).contains("<form id=\"formulario\"");
     }
 
+    /*
+     * Pasó de verdad: los escapes de la expresión de «en blanco» acabaron en el
+     * archivo como los caracteres que nombran, y U+2028 y U+2029 son fin de
+     * línea para JavaScript. La expresión quedaba cortada, el navegador
+     * rechazaba el script entero y la página se quedaba con el botón
+     * desactivado, sin que ninguna prueba de aquí lo notara. Lo vio la prueba de
+     * humo en Edge.
+     */
+    @Test
+    @DisplayName("El script no lleva separadores de línea Unicode literales, y la expresión de «en blanco» va en ASCII")
+    void sinSeparadoresDeLineaUnicode() throws Exception {
+        String js = get(JS).body();
+
+        assertThat(js).doesNotContain(String.valueOf((char) 0x2028)).doesNotContain(String.valueOf((char) 0x2029));
+        String enBlanco = js.lines().filter(linea -> linea.contains("const EN_BLANCO")).findFirst().orElseThrow();
+        assertThat(enBlanco.chars()).as("la expresión de «en blanco», en ASCII").allMatch(c -> c < 128);
+    }
+
     @Test
     @DisplayName("El HTML solo se sirve por su ruta: no hay copia en la carpeta pública ni se llega a él por otra")
     void soloPorSuRuta() throws Exception {

@@ -17,7 +17,7 @@
     // Lo que @NotBlank considera en blanco: String.isBlank(), es decir,
     // Character.isWhitespace de Java, que deja fuera los espacios de no separación
     // (U+00A0, U+2007, U+202F). El \s de JavaScript los incluye, por eso no vale.
-    const EN_BLANCO = /^[\t\n\u000B\f\r\u001C-   -  -    　]*$/;
+    const EN_BLANCO = /^[\t\n\u000B\f\r\u001C-\u0020\u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]*$/;
 
     const MENSAJES = {
         cambiada: 'Contraseña cambiada. Ya puedes iniciar sesión en la app',
