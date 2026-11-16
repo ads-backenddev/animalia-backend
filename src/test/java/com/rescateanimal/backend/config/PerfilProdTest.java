@@ -10,10 +10,12 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.Environment;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -68,6 +70,27 @@ class PerfilProdTest {
     void estrategiaDeCabeceras() {
         prod.withPropertyValues(CORREO).run(contexto -> assertThat(
                 contexto.getEnvironment().getProperty("server.forward-headers-strategy")).isEqualTo("native"));
+    }
+
+    /*
+     * El enlace del correo lleva el token en la query string. Lo escribirían el
+     * log de accesos de Tomcat con su patrón por defecto (%r, la primera línea de
+     * la petición) y los DEBUG de DispatcherServlet y de FilterChainProxy, que
+     * citan la dirección con la query. Prod no tiene ninguno de los tres.
+     */
+    @Test
+    @DisplayName("Prod no escribe la query string en ningún log: sin log de accesos y sin DEBUG en los loggers que la citan")
+    void sinQueryStringEnLosLogs() {
+        prod.withPropertyValues(CORREO).run(contexto -> {
+            Environment entorno = contexto.getEnvironment();
+            assertThat(entorno.getProperty("server.tomcat.accesslog.enabled", Boolean.class, false)).isFalse();
+            assertThat(entorno.getProperty("logging.level.root")).isEqualTo("WARN");
+            for (String logger : List.of("org", "org.springframework", "org.springframework.web",
+                    "org.springframework.web.servlet", "org.springframework.security", "org.apache",
+                    "org.apache.catalina", "org.apache.coyote", "org.apache.tomcat")) {
+                assertThat(entorno.getProperty("logging.level." + logger)).as(logger).isNull();
+            }
+        });
     }
 
     @Test

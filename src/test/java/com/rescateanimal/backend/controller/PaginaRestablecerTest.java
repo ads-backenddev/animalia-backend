@@ -5,28 +5,36 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * La página del enlace del correo de recuperación (GET /restablecer-password)
  * contra el servidor real: se sirve sin autenticar, con su CSS y su JS, sin nada
- * externo, y con las mismas reglas de contraseña que el DTO del endpoint.
+ * externo, con las mismas reglas de contraseña que el DTO del endpoint y con sus
+ * cuatro cabeceras de seguridad, que no se extienden a nada más.
  *
  * Lo que hace el script en el navegador no se puede ejecutar aquí —el proyecto
  * no tiene motor de JavaScript—; lo que sí se fija es lo que tiene que decir
  * para cumplir el contrato: a qué endpoint llama, con qué campos y qué límites.
  */
+@ExtendWith(OutputCaptureExtension.class)
 @ActiveProfiles("test")
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -101,6 +109,45 @@ class PaginaRestablecerTest {
                 .contains("JSON.stringify({token: token, nuevaPassword: nueva.value})")
                 .contains("window.history.replaceState(null, '', window.location.pathname);")
                 .contains("'Contraseña cambiada. Ya puedes iniciar sesión en la app'");
+    }
+
+    @Test
+    @DisplayName("La página lleva las cuatro cabeceras de seguridad, cada una una sola vez y con su valor exacto")
+    void lasCuatroCabeceras() throws Exception {
+        HttpHeaders cabeceras = get(PAGINA + "?token=un.token.cualquiera").headers();
+
+        assertThat(cabeceras.allValues("Referrer-Policy")).containsExactly("no-referrer");
+        assertThat(cabeceras.allValues("Content-Security-Policy")).containsExactly(
+                "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
+                        + "form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+        assertThat(cabeceras.allValues("Cache-Control")).containsExactly("no-store");
+        assertThat(cabeceras.allValues("X-Content-Type-Options")).containsExactly("nosniff");
+    }
+
+    @Test
+    @DisplayName("Solo esa página: ni su CSS, ni su JS, ni la API llevan su política ni su Referrer-Policy")
+    void soloEsaPagina() throws Exception {
+        HttpResponse<String> api = http.send(HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + puerto + "/api/auth/restablecer-password"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"token\":\"no.vale.nada\",\"nuevaPassword\":\"passw0rd123\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        assertThat(api.statusCode()).isEqualTo(400);
+
+        for (HttpResponse<String> otra : List.of(get(CSS), get(JS), get("/actuator/health"), api)) {
+            assertThat(otra.headers().firstValue("Content-Security-Policy")).as(otra.uri().getPath()).isEmpty();
+            assertThat(otra.headers().firstValue("Referrer-Policy")).as(otra.uri().getPath()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("El token de la dirección no llega a ningún log del servidor")
+    void elTokenNoLlegaAlLog(CapturedOutput salida) throws Exception {
+        String token = "token-de-prueba-" + UUID.randomUUID();
+
+        assertThat(get(PAGINA + "?token=" + token).statusCode()).isEqualTo(200);
+
+        assertThat(salida.getAll()).doesNotContain(token);
     }
 
     @Test
