@@ -33,8 +33,8 @@ import java.util.stream.Stream;
  *
  * LA URL DE UNA FOTO ES RELATIVA: /fotos/<nombre>. Es lo que se guarda en cada
  * foto_url y lo que devuelve la API, y cada cliente la completa con su propia
- * base —la app con la del servidor al que habla, el panel la usa tal cual
- * porque lo sirve el mismo origen—. Antes se guardaba la URL absoluta con una
+ * base —la app con la del servidor al que habla; un panel web servido por este
+ * mismo backend la usa tal cual—. Antes se guardaba la URL absoluta con una
  * base configurada (app.fotos.url-publica), y esa base no valía para todos a la
  * vez: localhost no existe en el emulador, 10.0.2.2 no existe en el PC, y un
  * cambio de dominio habría dejado rotas todas las filas. V20 convirtió las que

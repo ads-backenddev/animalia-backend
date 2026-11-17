@@ -107,7 +107,7 @@ class FotoSubidaFlujoCompletoTest {
     }
 
     @Test
-    @DisplayName("fotoUrl solo admite fotos subidas por el propio usuario: ni externas ni ajenas")
+    @DisplayName("El perfil solo admite fotos propias con su ruta /fotos/<nombre>: ni externas, ni ajenas, ni la propia con base")
     void soloFotosPropias() throws Exception {
         String ajena = FotosDePrueba.subir(http, puerto, nuevoUsuario());
         String propia = FotosDePrueba.subir(http, puerto, token);
@@ -122,17 +122,20 @@ class FotoSubidaFlujoCompletoTest {
         HttpResponse<String> aceptada = perfil(propia);
         assertThat(aceptada.statusCode()).isEqualTo(200);
         assertThat((String) JsonPath.read(aceptada.body(), "$.fotoUrl")).isEqualTo(propia);
+        assertThat(jdbc.queryForObject("SELECT foto_url FROM usuario WHERE id = ?", String.class, idUsuario))
+                .as("la columna guarda la ruta relativa").isEqualTo(propia);
     }
 
     /*
      * La foto propia con base absoluta —la del propio servidor— se rechaza igual
-     * que una externa: la base de datos solo guarda la ruta relativa. El perfil
-     * va por UsuarioService; la alerta y el avistamiento, por sus dos services.
+     * que una externa: la base de datos solo guarda la ruta relativa. El perfil,
+     * que va por UsuarioService, lo cubre soloFotosPropias; aquí van la alerta
+     * y el avistamiento.
      * El cuarto, el de los animales en adopción, comprueba con el mismo
      * FotoService.exigirPropia (AnimalAdopcionServiceTest).
      */
     @Test
-    @DisplayName("Perfil, alerta y avistamiento guardan y devuelven /fotos/<nombre>, y rechazan la misma foto con base")
+    @DisplayName("Alerta y avistamiento guardan y devuelven /fotos/<nombre>, y rechazan la misma foto con base")
     void rutaRelativaEnLasEscrituras() throws Exception {
         String propia = FotosDePrueba.subir(http, puerto, token);
         assertThat(propia).matches("/fotos/[0-9a-f-]{36}\\.jpg");

@@ -142,7 +142,11 @@ Las fotos se suben en dos pasos:
 **La URL de una foto es la ruta relativa `/fotos/<nombre>`**, en la subida, en cada `fotoUrl` que
 devuelve la API y en la base de datos. **Cada cliente la completa con su propia URL base**: la app
 Android, con la del servidor al que habla (`http://10.0.2.2:8080` en el emulador, el dominio de
-producción en Railway); el panel web la usa tal cual, porque lo sirve el mismo origen. Antes se
+producción en Railway); un panel web servido por este mismo backend la usa tal cual, y uno servido
+desde otro origen tendría que ponerle la base como la app. **Al editar, el cliente reenvía `fotoUrl`
+tal como se la dio la API**, la ruta relativa, no la URL que compuso para pintarla: la foto que no
+cambia no se vuelve a comprobar porque se compara el texto exacto, y con la base delante sería una URL
+absoluta y recibiría `400`. Antes se
 guardaba y se devolvía la URL absoluta con una base configurada en el servidor
 (`app.fotos.url-publica`), y esa base no podía valer a la vez para el emulador —donde `localhost` es
 el propio teléfono—, para el PC —donde `10.0.2.2` no existe— ni para un cambio de dominio. La
@@ -2554,7 +2558,7 @@ una prueba contra el servidor real lo comprueba.
 | El cliente tiene que mandar la imagen ya girada | La orientación es un dato EXIF y se pierde al recodificar. Leerla en el servidor exige una dependencia nueva, y Android ya la aplica al comprimir un `Bitmap` |
 | La reducción por submuestreo se salta píxeles, y pierde algo de nitidez frente a un escalado suave | A cambio, la memoria queda acotada sea cual sea la foto. Para una pantalla de móvil no se nota |
 | Una sola réplica mientras las fotos vivan en un volumen | Railway no comparte un volumen entre instancias. Para la carga de este proyecto sobra; más réplicas exigirían almacenamiento externo |
-| `fotoUrl` se guarda como URL absoluta: si cambia el dominio, las URLs guardadas dejan de cargar | La limpieza no se confunde —compara por nombre—, pero las imágenes sí. Se evita con un dominio fijo o propio |
+| Las `fotoUrl` externas anteriores a `/api/fotos` se quedan absolutas | `V20` solo convierte las fotos propias; las externas no se pueden borrar ni alojar aquí, y la API las devuelve tal cual. Una edición que las reenvíe sin cambios no se rechaza (§1) |
 | Una foto de más de un día sin usar puede borrarse justo mientras su dueño la está publicando | Exige usar una subida de hace más de un día en el segundo exacto de la limpieza, de madrugada |
 | Una foto que se borra —al cambiar el perfil, al darse de baja o al moderar una alerta— mientras su dueño la pone en otra publicación puede dejar esa publicación apuntando a una foto ya borrada | Comprobar el uso y borrar no bloquean la fila de `FOTO`. Exige que el propio dueño reutilice la foto en los milisegundos del borrado |
 | Comprobar si una foto se usa recorre las columnas `foto_url`, que no tienen índice | Solo se pregunta al cambiar una foto de perfil, al dar de baja una cuenta, al moderar una alerta con foto y una vez al día. A este volumen, un índice costaría más de lo que ahorra |

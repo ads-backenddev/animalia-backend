@@ -25,7 +25,7 @@ public interface FotoRepository extends JpaRepository<Foto, String> {
      * adopción—? El perfil no entra: es justo de donde se está quitando.
      *
      * Se compara por el nombre del archivo y no por la URL entera, por lo mismo
-     * que en sinUsoAnterioresA: la base pública de la URL depende del entorno.
+     * que en sinUsoAnterioresA.
      *
      * Una sola consulta con tres EXISTS, que se cortan en la primera fila que
      * encuentran. Ninguna de las tres columnas foto_url tiene índice, así que
@@ -85,12 +85,13 @@ public interface FotoRepository extends JpaRepository<Foto, String> {
      * usar, y las recoge la limpieza diaria.
      *
      * SE COMPARA POR EL NOMBRE DEL ARCHIVO, el último tramo de la URL, y no por
-     * la URL entera. La URL lleva la base pública del entorno que la guardó, y
-     * esa base cambia: si el dominio de Railway cambiara, todas las fotos
-     * parecerían sin uso y se borrarían. Y las pruebas comparten la base de
-     * datos de desarrollo con otra base pública: comparando URLs, una limpieza
-     * lanzada desde una prueba borraría las fotos que se usan en desarrollo. El
-     * nombre es un UUID: ninguna URL externa termina igual por casualidad.
+     * la URL entera. Desde V20 las fotos propias se guardan como la ruta
+     * /fotos/<nombre>, pero el nombre es lo único que no depende de cómo se
+     * escribiera la URL: antes llevaba la base pública del entorno, y comparar
+     * la URL entera dejaba la limpieza a merced de un cambio de dominio. Quedan
+     * además las URLs externas anteriores a /api/fotos, que no son de ninguna
+     * fila. El nombre es un UUID: ninguna URL externa termina igual por
+     * casualidad.
      *
      * NOT IN contra la unión de las cuatro columnas, no cuatro NOT EXISTS por
      * foto: PostgreSQL construye la unión una vez y la busca como tabla hash, en

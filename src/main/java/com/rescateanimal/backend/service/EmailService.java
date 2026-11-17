@@ -84,7 +84,8 @@ public class EmailService {
     private static boolean esSoloOrigen(String base) {
         try {
             URI uri = new URI(base);
-            return uri.getScheme() != null && uri.getHost() != null && uri.getRawPath().isEmpty()
+            return uri.getScheme() != null && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && uri.getRawPath().isEmpty()
                     && uri.getRawQuery() == null && uri.getRawFragment() == null;
         } catch (URISyntaxException e) {
             return false;
