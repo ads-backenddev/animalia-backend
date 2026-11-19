@@ -1,6 +1,8 @@
 package com.rescateanimal.backend.config;
 
 import com.rescateanimal.backend.controller.PaginaRestablecerController;
+import com.rescateanimal.backend.dto.validacion.MaximoBytesPasswordValidator;
+import com.rescateanimal.backend.exception.PasswordDemasiadoLargaException;
 import com.rescateanimal.backend.security.JwtAuthFilter;
 import com.rescateanimal.backend.security.LimiteIntentosAutenticacionFilter;
 import lombok.RequiredArgsConstructor;
@@ -47,10 +49,46 @@ public class SecurityConfig {
      */
     private static final int COSTE_BCRYPT = 12;
 
-    /** BCrypt para el hash de las contraseñas (RNF-03). */
+    /**
+     * BCrypt para el hash de las contraseñas (RNF-03).
+     *
+     * CON UNA RED PARA LOS 72 BYTES. BCrypt no admite contraseñas más largas, y
+     * encode() lanza una IllegalArgumentException que acabaría en un 500. Cada
+     * DTO con una contraseña nueva lo para antes con @MaximoBytesPassword; si
+     * uno nuevo se olvidara, aquí se convierte en PasswordDemasiadoLargaException,
+     * que es un 400.
+     *
+     * Y matches() NO PUEDE DELEGAR CON MÁS DE 72 BYTES: BCrypt no lanza ahí, pero
+     * trunca, y una contraseña de 73 bytes que empieza por los 72 de la buena
+     * entraba. Como ninguna contraseña guardada pasa de 72 bytes, una más larga
+     * nunca es la buena: false sin calcular nada, y el login responde 401 como
+     * con cualquier otra contraseña equivocada.
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(COSTE_BCRYPT);
+        BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(COSTE_BCRYPT);
+        return new PasswordEncoder() {
+            @Override
+            public String encode(CharSequence password) {
+                if (password != null && !MaximoBytesPasswordValidator.cabe(password.toString())) {
+                    throw new PasswordDemasiadoLargaException();
+                }
+                return bcrypt.encode(password);
+            }
+
+            @Override
+            public boolean matches(CharSequence password, String hash) {
+                if (password != null && !MaximoBytesPasswordValidator.cabe(password.toString())) {
+                    return false;
+                }
+                return bcrypt.matches(password, hash);
+            }
+
+            @Override
+            public boolean upgradeEncoding(String hash) {
+                return bcrypt.upgradeEncoding(hash);
+            }
+        };
     }
 
     @Bean
@@ -89,8 +127,12 @@ public class SecurityConfig {
                         // La página del enlace del correo de recuperación, y su CSS y
                         // su JS (static/web/): quien la abre no tiene sesión, solo el
                         // token del enlace, que va luego en el cuerpo del POST a
-                        // /api/auth/restablecer-password.
+                        // /api/auth/restablecer-password. También HEAD: Spring MVC lo
+                        // atiende como un GET sin cuerpo, pero el matcher de GET no lo
+                        // cubre, y los analizadores de enlaces de los correos lo usan
+                        // para ver si el enlace funciona.
                         .requestMatchers(HttpMethod.GET, PaginaRestablecerController.RUTA, "/web/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PaginaRestablecerController.RUTA, "/web/**").permitAll()
                         .anyRequest().authenticated())
 
                 // Sin token válido se responde 401 seco, en vez del formulario de

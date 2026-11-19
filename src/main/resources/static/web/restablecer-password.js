@@ -8,10 +8,13 @@
 (function () {
     'use strict';
 
-    // Las mismas reglas que RestablecerPasswordRequest.nuevaPassword: @NotBlank y
-    // @Size(min = 8, max = 100). PaginaRestablecerTest comprueba que coinciden.
+    // Las mismas reglas que RestablecerPasswordRequest.nuevaPassword: @NotBlank,
+    // @Size(min = 8) y @MaximoBytesPassword, 72 bytes en UTF-8, el límite de BCrypt,
+    // que se cuenta en bytes y no en caracteres. PaginaRestablecerTest ata los dos
+    // límites al DTO; la lógica de validar() no la ejecuta ninguna prueba Java: la
+    // probó la prueba de humo en Edge.
     const MINIMO = 8;
-    const MAXIMO = 100;
+    const MAXIMO_BYTES = 72;
     const ENDPOINT = '/api/auth/restablecer-password';
 
     // Lo que @NotBlank considera en blanco: String.isBlank(), es decir,
@@ -26,7 +29,8 @@
         error: 'No se ha podido cambiar la contraseña. Inténtalo de nuevo dentro de un rato.',
         vacia: 'Escribe la contraseña nueva.',
         corta: 'La contraseña tiene que tener al menos ' + MINIMO + ' caracteres.',
-        larga: 'La contraseña no puede pasar de ' + MAXIMO + ' caracteres.',
+        larga: 'La contraseña es demasiado larga: como máximo ' + MAXIMO_BYTES
+            + ' caracteres sin tildes; las tildes, las eñes y los emojis ocupan más.',
         distintas: 'Las dos contraseñas no coinciden.'
     };
 
@@ -81,7 +85,7 @@
         if (valor.length < MINIMO) {
             return [MENSAJES.corta, nueva];
         }
-        if (valor.length > MAXIMO) {
+        if (new TextEncoder().encode(valor).length > MAXIMO_BYTES) {
             return [MENSAJES.larga, nueva];
         }
         if (valor !== repeticion) {

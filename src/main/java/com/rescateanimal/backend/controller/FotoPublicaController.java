@@ -23,7 +23,8 @@ import java.time.Duration;
  * aleatorio que solo conoce quien recibió la URL en alguna respuesta.
  *
  * Fuera de /api porque no es parte de la API JSON: es contenido estático, y la
- * URL pública que se guarda en fotoUrl apunta aquí (app.fotos.url-publica).
+ * URL de cada foto, la ruta relativa /fotos/<nombre> que se guarda en fotoUrl,
+ * apunta aquí (AlmacenFotosService.PREFIJO).
  *
  * CACHÉ INMUTABLE DE UN AÑO: un archivo no cambia nunca —una foto nueva lleva un
  * nombre nuevo—, así que el cliente no tiene por qué volver a pedirlo. El

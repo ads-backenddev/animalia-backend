@@ -51,7 +51,8 @@ import static org.mockito.Mockito.when;
  */
 class FotoServiceTest {
 
-    private static final String BASE = "https://fotos.test/fotos";
+    /** El prefijo de las URLs de foto: relativas, sin base. */
+    private static final String BASE = "/fotos";
     private static final Long ID_USUARIO = 7L;
     private static final int LIMITE_DIARIO = 25;
     private static final ZoneId ZONA_CUPO = ZoneId.of("Europe/Madrid");
@@ -67,7 +68,7 @@ class FotoServiceTest {
 
     @BeforeEach
     void preparar() {
-        almacen = new AlmacenFotosService(carpeta.toString(), BASE, true);
+        almacen = new AlmacenFotosService(carpeta.toString());
         servicio = new FotoService(fotoRepository, usuarioRepository, limiteRepository, almacen, LIMITE_DIARIO,
                 Clock.systemUTC());
         when(usuarioRepository.getReferenceById(ID_USUARIO)).thenReturn(new Usuario());
@@ -304,11 +305,13 @@ class FotoServiceTest {
         }
 
         @Test
-        @DisplayName("Una URL https externa no llega ni a consultar la tabla")
+        @DisplayName("Una URL absoluta —externa, o nuestra pero con base— no llega ni a consultar la tabla")
         void externa() {
             for (String url : List.of(
                     "https://cdn.test/luna.jpg",
                     "https://fotos.test.evil.com/fotos/" + NOMBRE,
+                    "https://fotos.test/fotos/" + NOMBRE,
+                    "http://localhost:8081/fotos/" + NOMBRE,
                     BASE + "/../" + NOMBRE,
                     "javascript:alert(1)")) {
                 assertThatThrownBy(() -> servicio.exigirPropia(url, ID_USUARIO))

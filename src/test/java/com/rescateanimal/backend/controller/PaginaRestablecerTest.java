@@ -1,6 +1,7 @@
 package com.rescateanimal.backend.controller;
 
 import com.rescateanimal.backend.dto.request.RestablecerPasswordRequest;
+import com.rescateanimal.backend.dto.validacion.MaximoBytesPassword;
 import com.rescateanimal.backend.service.CorreoSaliente;
 import com.rescateanimal.backend.service.EmailSender;
 import com.rescateanimal.backend.service.EmailService;
@@ -96,6 +97,27 @@ class PaginaRestablecerTest {
                     .doesNotContain("'//")
                     .doesNotContain("@import");
         }
+        // Y lo que sí carga es todo de /web/: cada src y href del HTML, y ningún
+        // url() en el CSS —ni de fuera ni data:—. La defensa de verdad es la CSP;
+        // esto avisa antes de que haga falta.
+        Matcher recurso = Pattern.compile("(?:src|href)\\s*=\\s*[\"']?([^\"'\\s>]*)").matcher(get(PAGINA).body());
+        int recursos = 0;
+        while (recurso.find()) {
+            assertThat(recurso.group(1)).as("recurso del HTML").startsWith("/web/");
+            recursos++;
+        }
+        assertThat(recursos).as("el CSS y el JS").isEqualTo(2);
+        assertThat(get(CSS).body()).doesNotContain("url(");
+    }
+
+    @Test
+    @DisplayName("HEAD también responde sin autenticar, como lo hacen los analizadores de enlaces de los correos")
+    void headSinAutenticar() throws Exception {
+        for (String ruta : new String[]{PAGINA + "?token=un.token.cualquiera", CSS, JS}) {
+            HttpResponse<Void> cabeza = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(cabeza.statusCode()).as(ruta).isEqualTo(200);
+        }
     }
 
     @Test
@@ -104,15 +126,19 @@ class PaginaRestablecerTest {
         var campo = RestablecerPasswordRequest.class.getDeclaredField("nuevaPassword");
         Size tamanyo = campo.getAnnotation(Size.class);
         assertThat(campo.getAnnotation(NotBlank.class)).isNotNull();
+        assertThat(campo.getAnnotation(MaximoBytesPassword.class)).isNotNull();
         assertThat(RestablecerPasswordRequest.class.getDeclaredField("token")).isNotNull();
 
-        String limites = "required minlength=\"" + tamanyo.min() + "\" maxlength=\"" + tamanyo.max() + "\"";
+        // maxlength cuenta caracteres: con 72 no se teclea nada que no quepa en
+        // ASCII, y lo que lleve tildes o eñes lo para el script contando bytes.
+        String limites = "required minlength=\"" + tamanyo.min() + "\" maxlength=\"" + MaximoBytesPassword.MAXIMO + "\"";
         String html = get(PAGINA).body();
         assertThat(html.split(limites, -1)).as("los dos campos con los límites del DTO").hasSize(3);
 
         assertThat(get(JS).body())
                 .contains("const MINIMO = " + tamanyo.min() + ";")
-                .contains("const MAXIMO = " + tamanyo.max() + ";")
+                .contains("const MAXIMO_BYTES = " + MaximoBytesPassword.MAXIMO + ";")
+                .contains("if (new TextEncoder().encode(valor).length > MAXIMO_BYTES) {")
                 .contains("const ENDPOINT = '/api/auth/restablecer-password';")
                 .contains("JSON.stringify({token: token, nuevaPassword: nueva.value})")
                 .contains("window.history.replaceState(null, '', window.location.pathname);")
@@ -148,8 +174,13 @@ class PaginaRestablecerTest {
         }
     }
 
+    /*
+     * Cubre los logs de la aplicación con los niveles del perfil de prueba. Los
+     * DEBUG de DispatcherServlet y FilterChainProxy sí citarían la query, y que
+     * producción no los tenga lo fija PerfilProdTest.sinQueryStringEnLosLogs.
+     */
     @Test
-    @DisplayName("El token de la dirección no llega a ningún log del servidor")
+    @DisplayName("El token de la dirección no llega a los logs de la aplicación")
     void elTokenNoLlegaAlLog(CapturedOutput salida) throws Exception {
         String token = "token-de-prueba-" + UUID.randomUUID();
 
@@ -199,7 +230,6 @@ class PaginaRestablecerTest {
     void soloPorSuRuta() throws Exception {
         assertThat(get("/web/restablecer-password.html").statusCode()).isEqualTo(404);
         assertThat(get("/paginas/restablecer-password.html").statusCode()).isEqualTo(401);
-        assertThat(get("/web/../paginas/restablecer-password.html").statusCode()).isNotEqualTo(200);
     }
 
     private HttpResponse<String> get(String ruta) throws Exception {

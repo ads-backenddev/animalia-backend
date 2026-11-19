@@ -25,8 +25,10 @@ import java.nio.charset.StandardCharsets;
  * dirección que dé la misma página sin sus cabeceras. Su CSS y su JS sí están en
  * static/web/, que es público y no lleva nada más.
  *
- * LAS CUATRO CABECERAS SON SOLO DE ESTA PÁGINA, y todas existen porque su
- * dirección lleva el token hasta que el script lo borra:
+ * LAS CUATRO CABECERAS LAS PONE ESTA PÁGINA, y todas existen porque su dirección
+ * lleva el token hasta que el script lo borra. La CSP y Referrer-Policy solo las
+ * lleva ella; nosniff, todas las respuestas, y Cache-Control, todas también, pero
+ * las demás con el valor por defecto de Spring Security:
  *
  * - Referrer-Policy: no-referrer. Sin ella, las peticiones del CSS y del JS —y
  *   cualquier enlace que se siguiera desde aquí— mandarían la dirección entera,
@@ -60,7 +62,7 @@ public class PaginaRestablecerController {
     private static final Resource PAGINA = new ClassPathResource("paginas/restablecer-password.html");
     private static final MediaType HTML = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
 
-    /** GET /restablecer-password -> 200 */
+    /** GET (y HEAD) /restablecer-password -> 200 */
     @GetMapping(RUTA)
     public ResponseEntity<Resource> pagina() {
         return ResponseEntity.ok()

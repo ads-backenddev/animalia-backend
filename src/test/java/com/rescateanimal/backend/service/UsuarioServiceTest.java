@@ -136,7 +136,7 @@ class UsuarioServiceTest {
         @Test
         @DisplayName("Cambiar la foto retira la anterior")
         void cambiarLaFotoRetiraLaAnterior() {
-            String nueva = "https://fotos.test/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
+            String nueva = "/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
 
             usuarioService.actualizarPerfil(ID_USUARIO, new ActualizarPerfilRequest("Ana", null, null, nueva));
 
@@ -156,7 +156,7 @@ class UsuarioServiceTest {
         @Test
         @DisplayName("Una foto nueva tiene que ser del propio usuario, y si no, el perfil no cambia")
         void unaFotoNuevaSeComprueba() {
-            String nueva = "https://fotos.test/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
+            String nueva = "/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
             doThrow(new FotoUrlNoValidaException("ajena")).when(fotoService).exigirPropia(nueva, ID_USUARIO);
 
             assertThatThrownBy(() -> usuarioService.actualizarPerfil(ID_USUARIO,

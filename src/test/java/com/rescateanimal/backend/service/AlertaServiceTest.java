@@ -489,19 +489,19 @@ class AlertaServiceTest {
         @DisplayName("Una foto nueva tiene que ser del autor; la que ya tenía no se vuelve a comprobar")
         void foto() {
             Alerta alerta = alertaExistente(5L);
-            alerta.setFotoUrl("https://fotos.test/fotos/vieja.jpg");
+            alerta.setFotoUrl("/fotos/vieja.jpg");
             when(alertaRepository.buscarAutorId(5L)).thenReturn(Optional.of(1L));
             when(alertaRepository.bloquearParaModificar(5L)).thenReturn(Optional.of(alerta));
 
             ActualizarAlertaRequest misma = edicion("perro", LAT, LNG);
-            misma.setFotoUrl("https://fotos.test/fotos/vieja.jpg");
+            misma.setFotoUrl("/fotos/vieja.jpg");
             alertaService.actualizar(5L, misma, 1L);
             verify(fotoService, never()).exigirPropia(any(), any());
 
             ActualizarAlertaRequest nueva = edicion("perro", LAT, LNG);
-            nueva.setFotoUrl("https://fotos.test/fotos/nueva.jpg");
+            nueva.setFotoUrl("/fotos/nueva.jpg");
             alertaService.actualizar(5L, nueva, 1L);
-            verify(fotoService).exigirPropia("https://fotos.test/fotos/nueva.jpg", 1L);
+            verify(fotoService).exigirPropia("/fotos/nueva.jpg", 1L);
         }
 
         @Test
@@ -656,7 +656,7 @@ class AlertaServiceTest {
         void reducida(EstadoAlerta estado) {
             Alerta alerta = alertaExistente(5L);
             alerta.setDescripcion("Contenido que se retiró");
-            alerta.setFotoUrl("https://fotos.test/fotos/x.jpg");
+            alerta.setFotoUrl("/fotos/x.jpg");
             alerta.setEstado(estado);
             when(alertaRepository.findById(5L)).thenReturn(Optional.of(alerta));
 
@@ -758,7 +758,7 @@ class AlertaServiceTest {
         void idempotente() {
             Alerta alerta = alertaExistente(5L);
             alerta.setEstado(EstadoAlerta.ELIMINADA);
-            alerta.setFotoUrl("https://fotos.test/fotos/x.jpg");
+            alerta.setFotoUrl("/fotos/x.jpg");
             when(alertaRepository.bloquearParaModificar(5L)).thenReturn(Optional.of(alerta));
 
             assertThat(alertaService.retirarPorModeracion(5L, 99L)).isFalse();
@@ -773,13 +773,13 @@ class AlertaServiceTest {
         void borraLaFoto(EstadoAlerta estado) {
             Alerta alerta = alertaExistente(5L);
             alerta.setEstado(estado);
-            alerta.setFotoUrl("https://fotos.test/fotos/x.jpg");
+            alerta.setFotoUrl("/fotos/x.jpg");
             when(alertaRepository.bloquearParaModificar(5L)).thenReturn(Optional.of(alerta));
 
             alertaService.retirarPorModeracion(5L, 99L);
 
             assertThat(alerta.getFotoUrl()).isNull();
-            verify(fotoService).retirarDeAlertaModerada("https://fotos.test/fotos/x.jpg", 1L, 5L);
+            verify(fotoService).retirarDeAlertaModerada("/fotos/x.jpg", 1L, 5L);
         }
 
         @Test
@@ -806,7 +806,7 @@ class AlertaServiceTest {
     @DisplayName("La foto tiene que ser del autor")
     class FotoDelAutor {
 
-        private static final String URL = "https://fotos.test/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
+        private static final String URL = "/fotos/3f1c2a9e-0b7d-4c55-9a8e-6d2f1b0c7e4a.jpg";
 
         @Test
         @DisplayName("Con una foto ajena no se publica ni se busca duplicado")

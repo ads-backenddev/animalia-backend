@@ -1,6 +1,7 @@
 package com.rescateanimal.backend.exception;
 
 import com.rescateanimal.backend.dto.response.ErrorResponse;
+import com.rescateanimal.backend.dto.validacion.MaximoBytesPassword;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -52,17 +53,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // Excepciones de Spring MVC: se conserva su código y se unifica el cuerpo
     // ---------------------------------------------------------------------
 
-    /** 400 — validación de un @Valid fallida: se detalla campo a campo. */
+    /**
+     * 400 — validación de un @Valid fallida: se detalla campo a campo.
+     *
+     * Con código propio, PASSWORD_DEMASIADO_LARGA, cuando una contraseña nueva
+     * pasa de los 72 bytes de BCrypt (@MaximoBytesPassword): es la única regla
+     * que el cliente no puede deducir contando caracteres, y la app necesita
+     * reconocerla para explicarla. El cuerpo es el mismo, con errores.
+     */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
 
         Map<String, String> errores = new HashMap<>();
+        boolean passwordDemasiadoLarga = false;
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             errores.put(error.getField(), error.getDefaultMessage());
+            passwordDemasiadoLarga |= MaximoBytesPassword.class.getSimpleName().equals(error.getCode());
         }
-        ErrorResponse cuerpo = base(HttpStatus.BAD_REQUEST, "VALIDACION",
+        ErrorResponse cuerpo = base(HttpStatus.BAD_REQUEST,
+                passwordDemasiadoLarga ? PasswordDemasiadoLargaException.CODIGO : "VALIDACION",
                 "Los datos enviados no son válidos", ruta(request));
         cuerpo.setErrores(errores);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(cuerpo);
@@ -122,6 +133,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(FotoNoValidaException.class)
     public ResponseEntity<ErrorResponse> fotoNoValida(FotoNoValidaException ex, WebRequest request) {
         return respuesta(HttpStatus.BAD_REQUEST, "FOTO_NO_VALIDA", ex.getMessage(), request);
+    }
+
+    /**
+     * 400 — una contraseña de más de 72 bytes que llegó al codificador sin pasar
+     * por @MaximoBytesPassword. No debería pasar; si pasa, es un 400 y no el 500
+     * que daría BCrypt. Mismo cuerpo que el de la validación.
+     */
+    @ExceptionHandler(PasswordDemasiadoLargaException.class)
+    public ResponseEntity<ErrorResponse> passwordDemasiadoLarga(PasswordDemasiadoLargaException ex,
+                                                                WebRequest request) {
+        ErrorResponse cuerpo = base(HttpStatus.BAD_REQUEST, PasswordDemasiadoLargaException.CODIGO,
+                "Los datos enviados no son válidos", ruta(request));
+        cuerpo.setErrores(Map.of("password", ex.getMessage()));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(cuerpo);
     }
 
     /**

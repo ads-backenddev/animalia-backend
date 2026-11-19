@@ -31,14 +31,21 @@ import java.util.stream.Stream;
  * "../../etc/passwd" incluido, no llega a resolverse contra la carpeta: se trata
  * como si la foto no existiera.
  *
- * Producción exige que la base pública sea https (app.fotos.exigir-https): con
- * http las fotos irían sin cifrar y el panel, servido por https, las bloquearía
- * como contenido mixto. El arranque falla antes que descubrirlo con la primera
- * foto rota.
+ * LA URL DE UNA FOTO ES RELATIVA: /fotos/<nombre>. Es lo que se guarda en cada
+ * foto_url y lo que devuelve la API, y cada cliente la completa con su propia
+ * base —la app con la del servidor al que habla; un panel web servido por este
+ * mismo backend la usa tal cual—. Antes se guardaba la URL absoluta con una
+ * base configurada (app.fotos.url-publica), y esa base no valía para todos a la
+ * vez: localhost no existe en el emulador, 10.0.2.2 no existe en el PC, y un
+ * cambio de dominio habría dejado rotas todas las filas. V20 convirtió las que
+ * había.
  */
 @Slf4j
 @Service
 public class AlmacenFotosService {
+
+    /** El prefijo de toda URL de foto, el de FotoPublicaController. */
+    public static final String PREFIJO = "/fotos/";
 
     private static final Pattern NOMBRE_VALIDO = Pattern.compile(
             "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png)$");
@@ -47,18 +54,8 @@ public class AlmacenFotosService {
     private static final Pattern TEMPORAL = Pattern.compile("^subida-\\d+\\.tmp$");
 
     private final Path directorio;
-    private final String urlPublica;
 
-    public AlmacenFotosService(@Value("${app.fotos.directorio}") String directorio,
-                               @Value("${app.fotos.url-publica}") String urlPublica,
-                               @Value("${app.fotos.exigir-https}") boolean exigirHttps) {
-        if (exigirHttps && !urlPublica.startsWith("https://")) {
-            throw new IllegalStateException(
-                    "app.fotos.url-publica debe ser https en este entorno: " + urlPublica);
-        }
-        this.urlPublica = urlPublica.endsWith("/")
-                ? urlPublica.substring(0, urlPublica.length() - 1)
-                : urlPublica;
+    public AlmacenFotosService(@Value("${app.fotos.directorio}") String directorio) {
         this.directorio = prepararDirectorio(Path.of(directorio).toAbsolutePath().normalize());
     }
 
@@ -176,19 +173,24 @@ public class AlmacenFotosService {
         }
     }
 
+    /** La URL de la foto: la ruta relativa /fotos/<nombre>. */
     public String urlDe(String nombre) {
-        return urlPublica + "/" + nombre;
+        return PREFIJO + nombre;
     }
 
     /**
-     * El nombre del archivo al que apunta una URL de las nuestras, o vacío si la
-     * URL no es de este almacén o no lleva un nombre válido.
+     * El nombre del archivo al que apunta una URL de las nuestras, o vacío si no
+     * es exactamente /fotos/<nombre válido>.
+     *
+     * UNA URL ABSOLUTA NO VALE, tampoco con nuestro propio dominio: no hay base
+     * con la que compararla, y aceptarla volvería a guardar en la base de datos
+     * una dirección que solo sirve a un cliente.
      */
     public Optional<String> nombreDe(String url) {
-        if (url == null || !url.startsWith(urlPublica + "/")) {
+        if (url == null || !url.startsWith(PREFIJO)) {
             return Optional.empty();
         }
-        String nombre = url.substring(urlPublica.length() + 1);
+        String nombre = url.substring(PREFIJO.length());
         return esNombreValido(nombre) ? Optional.of(nombre) : Optional.empty();
     }
 

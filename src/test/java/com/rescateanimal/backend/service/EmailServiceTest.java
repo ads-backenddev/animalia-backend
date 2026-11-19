@@ -109,6 +109,21 @@ class EmailServiceTest {
     }
 
     @Test
+    @DisplayName("Una base con ruta —la dirección entera pegada—, query, fragmento, credenciales o sin dominio no arranca, sin enseñar el valor")
+    void soloEsquemaYDominio() {
+        for (String base : new String[]{"https://animalia.test/restablecer-password", "https://animalia.test/app",
+                "https://animalia.test?origen=correo", "https://animalia.test#inicio", "https://", "https:///animalia.test",
+                "https://anim alia.test", "animalia.test:8081", "https://usuario:clave@animalia.test"}) {
+            assertThatThrownBy(() -> new EmailService(emailSender, base, false)).as(base)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("APP_URL_PUBLICA")
+                    .hasMessageNotContaining("animalia")
+                    .hasNoCause();
+        }
+        assertThatCode(() -> new EmailService(emailSender, "https://animalia.test:8443", true)).doesNotThrowAnyException();
+    }
+
+    @Test
     @DisplayName("Sin exigir https —fuera de prod—, la base http de desarrollo vale")
     void httpValeFueraDeProd() {
         assertThatCode(() -> new EmailService(emailSender, "http://localhost:8081", false)).doesNotThrowAnyException();

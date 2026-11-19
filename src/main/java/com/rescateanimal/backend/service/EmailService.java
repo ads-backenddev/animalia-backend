@@ -6,6 +6,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
@@ -68,7 +70,26 @@ public class EmailService {
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
+        // Solo esquema, dominio y, si acaso, puerto. Una ruta —sobre todo la
+        // propia /restablecer-password, si se pega la dirección entera—, una query
+        // o un fragmento darían un enlace roto, y nadie lo notaría hasta que un
+        // usuario abriera el correo. Sin la causa: su mensaje lleva el valor.
+        if (!esSoloOrigen(base)) {
+            throw new IllegalStateException("La variable " + VARIABLE_URL_PUBLICA + " no es una base válida: tiene "
+                    + "que ser solo el esquema y el dominio, sin ruta, query ni fragmento (https://<dominio>)");
+        }
         return base;
+    }
+
+    private static boolean esSoloOrigen(String base) {
+        try {
+            URI uri = new URI(base);
+            return uri.getScheme() != null && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && uri.getRawPath().isEmpty()
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**

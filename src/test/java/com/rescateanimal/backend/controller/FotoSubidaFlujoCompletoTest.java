@@ -92,6 +92,12 @@ class FotoSubidaFlujoCompletoTest {
     void limpiar() {
         fotosSubidas.forEach(almacen::borrar);
         fotoRepository.deleteAllById(fotosSubidas);
+        // Lo que deja un avistamiento: su fila, su cupo del día y el aviso al dueño.
+        for (Long id : usuarios) {
+            jdbc.update("DELETE FROM notificacion WHERE usuario_id = ?", id);
+            jdbc.update("DELETE FROM limite_avistamiento_diario WHERE usuario_id = ?", id);
+            jdbc.update("DELETE FROM avistamiento WHERE usuario_id = ?", id);
+        }
         // getUsuario().getId() no inicializa el proxy: es seguro desconectado.
         alertaRepository.deleteAll(alertaRepository.findAll().stream()
                 .filter(a -> usuarios.contains(a.getUsuario().getId()))
@@ -101,12 +107,12 @@ class FotoSubidaFlujoCompletoTest {
     }
 
     @Test
-    @DisplayName("fotoUrl solo admite fotos subidas por el propio usuario: ni externas ni ajenas")
+    @DisplayName("El perfil solo admite fotos propias con su ruta /fotos/<nombre>: ni externas, ni ajenas, ni la propia con base")
     void soloFotosPropias() throws Exception {
         String ajena = FotosDePrueba.subir(http, puerto, nuevoUsuario());
         String propia = FotosDePrueba.subir(http, puerto, token);
 
-        for (String rechazada : List.of("https://cdn.test/luna.jpg", ajena)) {
+        for (String rechazada : List.of("https://cdn.test/luna.jpg", ajena, "http://localhost:" + puerto + propia)) {
             HttpResponse<String> respuesta = perfil(rechazada);
             assertThat(respuesta.statusCode()).as(rechazada).isEqualTo(400);
             assertThat((String) JsonPath.read(respuesta.body(), "$.codigo")).isEqualTo("VALIDACION");
@@ -116,6 +122,58 @@ class FotoSubidaFlujoCompletoTest {
         HttpResponse<String> aceptada = perfil(propia);
         assertThat(aceptada.statusCode()).isEqualTo(200);
         assertThat((String) JsonPath.read(aceptada.body(), "$.fotoUrl")).isEqualTo(propia);
+        assertThat(jdbc.queryForObject("SELECT foto_url FROM usuario WHERE id = ?", String.class, idUsuario))
+                .as("la columna guarda la ruta relativa").isEqualTo(propia);
+    }
+
+    /*
+     * La foto propia con base absoluta —la del propio servidor— se rechaza igual
+     * que una externa: la base de datos solo guarda la ruta relativa. El perfil,
+     * que va por UsuarioService, lo cubre soloFotosPropias; aquí van la alerta
+     * y el avistamiento.
+     * El cuarto, el de los animales en adopción, comprueba con el mismo
+     * FotoService.exigirPropia (AnimalAdopcionServiceTest).
+     */
+    @Test
+    @DisplayName("Alerta y avistamiento guardan y devuelven /fotos/<nombre>, y rechazan la misma foto con base")
+    void rutaRelativaEnLasEscrituras() throws Exception {
+        String propia = FotosDePrueba.subir(http, puerto, token);
+        assertThat(propia).matches("/fotos/[0-9a-f-]{36}\\.jpg");
+        String conBase = "http://localhost:" + puerto + propia;
+
+        assertThat(alerta(conBase).statusCode()).as("alerta con base").isEqualTo(400);
+        HttpResponse<String> alerta = alerta(propia);
+        assertThat(alerta.statusCode()).as(alerta.body()).isEqualTo(201);
+        assertThat((String) JsonPath.read(alerta.body(), "$.fotoUrl")).isEqualTo(propia);
+        long alertaId = ((Number) JsonPath.read(alerta.body(), "$.id")).longValue();
+        assertThat(jdbc.queryForObject("SELECT foto_url FROM alerta WHERE id = ?", String.class, alertaId))
+                .isEqualTo(propia);
+
+        String testigo = nuevoUsuario();
+        String suya = FotosDePrueba.subir(http, puerto, testigo);
+        assertThat(avistamiento(testigo, alertaId, "http://localhost:" + puerto + suya).statusCode())
+                .as("avistamiento con base").isEqualTo(400);
+        assertThat(avistamiento(testigo, alertaId, propia).statusCode())
+                .as("la foto es del dueño de la alerta, no del testigo").isEqualTo(400);
+        HttpResponse<String> visto = avistamiento(testigo, alertaId, suya);
+        assertThat(visto.statusCode()).as(visto.body()).isEqualTo(201);
+        assertThat((String) JsonPath.read(visto.body(), "$.fotoUrl")).isEqualTo(suya);
+        assertThat(jdbc.queryForObject("SELECT foto_url FROM avistamiento WHERE alerta_id = ?", String.class, alertaId))
+                .isEqualTo(suya);
+    }
+
+    private HttpResponse<String> avistamiento(String tokenDelTestigo, long alertaId, String fotoUrl) throws Exception {
+        return http.send(HttpRequest.newBuilder()
+                        .uri(URI.create("http://localhost:" + puerto + "/api/avistamientos"))
+                        .timeout(ESPERA)
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer " + tokenDelTestigo)
+                        .POST(HttpRequest.BodyPublishers.ofString("""
+                                {"alertaId":%d,"descripcion":"Lo he visto en el parque","fotoUrl":"%s",
+                                 "ubicacion":{"latitud":40.31,"longitud":-3.61}}
+                                """.formatted(alertaId, fotoUrl), StandardCharsets.UTF_8))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -228,8 +286,13 @@ class FotoSubidaFlujoCompletoTest {
      * detección de duplicados (RF-25) no choque con las de otras pruebas.
      */
     private void publicarAlerta(String fotoUrl) throws Exception {
+        HttpResponse<String> alerta = alerta(fotoUrl);
+        assertThat(alerta.statusCode()).as(alerta.body()).isEqualTo(201);
+    }
+
+    private HttpResponse<String> alerta(String fotoUrl) throws Exception {
         double desplazamiento = Math.random() / 10;
-        HttpResponse<String> alerta = http.send(HttpRequest.newBuilder()
+        return http.send(HttpRequest.newBuilder()
                         .uri(URI.create("http://localhost:" + puerto + "/api/alertas"))
                         .timeout(ESPERA)
                         .header("Content-Type", "application/json")
@@ -243,7 +306,6 @@ class FotoSubidaFlujoCompletoTest {
                                 StandardCharsets.UTF_8))
                         .build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        assertThat(alerta.statusCode()).as(alerta.body()).isEqualTo(201);
     }
 
     private HttpResponse<String> darseDeBaja() throws Exception {
@@ -298,7 +360,7 @@ class FotoSubidaFlujoCompletoTest {
         assertThat(respuesta.statusCode()).isEqualTo(201);
         String url = JsonPath.read(respuesta.body(), "$.url");
         assertThat(respuesta.headers().firstValue("Location")).contains(url);
-        assertThat(url).startsWith("https://fotos.test/fotos/").endsWith(".jpg");
+        assertThat(url).startsWith("/fotos/").endsWith(".jpg");
 
         String nombre = almacen.nombreDe(url).orElseThrow();
         fotosSubidas.add(nombre);
