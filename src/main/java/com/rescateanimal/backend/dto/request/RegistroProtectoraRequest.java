@@ -1,6 +1,7 @@
 package com.rescateanimal.backend.dto.request;
 
 import jakarta.validation.constraints.Email;
+import com.rescateanimal.backend.dto.validacion.MaximoBytesPassword;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -29,7 +30,8 @@ public class RegistroProtectoraRequest {
     private String email;
 
     @NotBlank(message = "la contraseña es obligatoria")
-    @Size(min = 8, max = 100, message = "la contraseña debe tener al menos 8 caracteres")
+    @Size(min = 8, message = "la contraseña debe tener al menos 8 caracteres")
+    @MaximoBytesPassword
     private String password;
 
     @Size(max = 20, message = "el teléfono no puede superar los 20 caracteres")

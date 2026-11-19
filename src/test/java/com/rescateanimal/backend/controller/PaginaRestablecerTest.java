@@ -1,6 +1,7 @@
 package com.rescateanimal.backend.controller;
 
 import com.rescateanimal.backend.dto.request.RestablecerPasswordRequest;
+import com.rescateanimal.backend.dto.validacion.MaximoBytesPassword;
 import com.rescateanimal.backend.service.CorreoSaliente;
 import com.rescateanimal.backend.service.EmailSender;
 import com.rescateanimal.backend.service.EmailService;
@@ -125,15 +126,19 @@ class PaginaRestablecerTest {
         var campo = RestablecerPasswordRequest.class.getDeclaredField("nuevaPassword");
         Size tamanyo = campo.getAnnotation(Size.class);
         assertThat(campo.getAnnotation(NotBlank.class)).isNotNull();
+        assertThat(campo.getAnnotation(MaximoBytesPassword.class)).isNotNull();
         assertThat(RestablecerPasswordRequest.class.getDeclaredField("token")).isNotNull();
 
-        String limites = "required minlength=\"" + tamanyo.min() + "\" maxlength=\"" + tamanyo.max() + "\"";
+        // maxlength cuenta caracteres: con 72 no se teclea nada que no quepa en
+        // ASCII, y lo que lleve tildes o eñes lo para el script contando bytes.
+        String limites = "required minlength=\"" + tamanyo.min() + "\" maxlength=\"" + MaximoBytesPassword.MAXIMO + "\"";
         String html = get(PAGINA).body();
         assertThat(html.split(limites, -1)).as("los dos campos con los límites del DTO").hasSize(3);
 
         assertThat(get(JS).body())
                 .contains("const MINIMO = " + tamanyo.min() + ";")
-                .contains("const MAXIMO = " + tamanyo.max() + ";")
+                .contains("const MAXIMO_BYTES = " + MaximoBytesPassword.MAXIMO + ";")
+                .contains("if (new TextEncoder().encode(valor).length > MAXIMO_BYTES) {")
                 .contains("const ENDPOINT = '/api/auth/restablecer-password';")
                 .contains("JSON.stringify({token: token, nuevaPassword: nueva.value})")
                 .contains("window.history.replaceState(null, '', window.location.pathname);")
