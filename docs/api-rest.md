@@ -224,6 +224,21 @@ RF-01, RF-13, RF-16, RF-17.
 | `POST` | `/api/auth/recuperar-password` | Envía al email registrado un enlace con token temporal (1 h). Responde `204` siempre, exista o no el email, para no revelar qué cuentas están registradas | Público | `RecuperarPasswordRequest`: `email` | — | `204`, `400`, `413`, `429` |
 | `POST` | `/api/auth/restablecer-password` | Fija la nueva contraseña a partir del token del enlace. Lo llama la página del enlace (abajo) | Público | `RestablecerPasswordRequest`: `token`, `nuevaPassword` | — | `204`, `400`, `403` |
 
+**La contraseña: al menos 8 caracteres y como máximo 72 bytes en UTF-8.** Vale para toda contraseña
+nueva: `password` en los dos registros y `nuevaPassword` en `restablecer-password`. Los 72 bytes son el
+límite de BCrypt, que se cuenta en bytes y no en caracteres: caben 72 caracteres sin tildes, pero solo
+36 eñes, que ocupan dos bytes cada una, y menos emojis. Una contraseña más larga es
+**`400 PASSWORD_DEMASIADO_LARGA`**, con el cuerpo de la validación (`errores.password` o
+`errores.nuevaPassword`). Antes el máximo era de 100 caracteres y una contraseña de más de 72 bytes
+acababa en `500`, porque BCrypt la rechazaba al cifrarla.
+
+**Comprobar una contraseña de más de 72 bytes es una contraseña equivocada**: el login y la baja de la
+cuenta responden `401 CREDENCIALES_INVALIDAS`, igual que con cualquier otra. No es solo por el `500`:
+BCrypt compara solo los 72 primeros bytes, así que, sin esa regla, una contraseña de 72 bytes se abría
+también con ella misma seguida de cualquier cosa. El codificador (`SecurityConfig`) da por equivocada
+cualquier contraseña de más de 72 bytes sin llegar a BCrypt, y se niega a cifrar una (`400`) si algún
+endpoint futuro olvidara la validación.
+
 **`403` en login:** cuenta bloqueada por el administrador (`activo = false`), con código
 `CUENTA_BLOQUEADA`, o protectora en estado `PENDIENTE` / `RECHAZADA`, con `PROTECTORA_PENDIENTE` o
 `PROTECTORA_RECHAZADA`. El bloqueo no espera a que caduque el token que el usuario ya tuviera: se
@@ -286,7 +301,8 @@ también como App Link. La fijan `PaginaRestablecerTest` —que abre el enlace q
 1. Lee el token de la dirección y **lo borra de la barra** con `history.replaceState`, en cuanto carga.
    Si no hay token, no enseña el formulario.
 2. Valida con las mismas reglas que `RestablecerPasswordRequest`: no en blanco (lo mismo que `@NotBlank`,
-   que usa `String.isBlank()`), de 8 a 100 caracteres, y las dos contraseñas iguales.
+   que usa `String.isBlank()`), al menos 8 caracteres y como máximo 72 bytes en UTF-8 —los cuenta con
+   `TextEncoder`—, y las dos contraseñas iguales.
 3. Manda `POST /api/auth/restablecer-password` con `Content-Type: application/json` y el cuerpo del
    contrato, `{"token": "…", "nuevaPassword": "…"}`. El botón queda desactivado mientras.
 4. Enseña uno de estos mensajes:
