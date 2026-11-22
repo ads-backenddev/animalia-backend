@@ -23,7 +23,7 @@ if [ "$(id -u)" = "0" ]; then
         mkdir -p "$FOTOS_DIR"
         chown spring:spring "$FOTOS_DIR"
     fi
-    exec su-exec spring java -jar /app/app.jar "$@"
+    exec su-exec spring java -XX:-UseBASE64Intrinsics -jar /app/app.jar "$@"
 fi
 
-exec java -jar /app/app.jar "$@"
+exec java -XX:-UseBASE64Intrinsics -jar /app/app.jar "$@"

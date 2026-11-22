@@ -42,4 +42,15 @@ EXPOSE 8080
 # impide arrancar (application-prod.properties). PerfilProdTest lo comprueba.
 ENV SPRING_PROFILES_ACTIVE=prod
 
+# Java4Shell (CVE-2026-114938): escritura fuera de limites en el decodificador
+# Base64 de HotSpot con AVX-512 VBMI (Java 17 desde 17.0.6 hasta antes de
+# 17.0.21.1). La bandera apaga ese camino y deja el decodificador en Java puro.
+# Va SIEMPRE, tambien cuando la base ya sea una version corregida: es defensa en
+# profundidad, y su coste es despreciable para el volumen de este backend. Va en
+# dos sitios: aqui, para cualquier JVM del contenedor (jcmd incluido), y en la
+# propia linea de java de docker-entrypoint.sh, que una variable
+# JAVA_TOOL_OPTIONS puesta en Railway no puede quitar. ImagenDockerTest lo
+# comprueba.
+ENV JAVA_TOOL_OPTIONS="-XX:-UseBASE64Intrinsics"
+
 ENTRYPOINT ["docker-entrypoint.sh"]
