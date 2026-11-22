@@ -47,10 +47,12 @@ ENV SPRING_PROFILES_ACTIVE=prod
 # 17.0.21.1). La bandera apaga ese camino y deja el decodificador en Java puro.
 # Va SIEMPRE, tambien cuando la base ya sea una version corregida: es defensa en
 # profundidad, y su coste es despreciable para el volumen de este backend. Va en
-# dos sitios: aqui, para cualquier JVM del contenedor (jcmd incluido), y en la
-# propia linea de java de docker-entrypoint.sh, que una variable
-# JAVA_TOOL_OPTIONS puesta en Railway no puede quitar. ImagenDockerTest lo
-# comprueba.
+# dos sitios: aqui, para cualquier JVM que se lance en el contenedor, tambien con
+# un comando de arranque propio que se salte docker-entrypoint.sh; y en la linea
+# de java de docker-entrypoint.sh, que una JAVA_TOOL_OPTIONS o una
+# JDK_JAVA_OPTIONS puestas en Railway no pueden quitar. La unica variable que
+# podria, _JAVA_OPTIONS (la JVM la lee despues de la linea de comandos), la
+# rechaza el propio entrypoint. ImagenDockerTest lo comprueba.
 ENV JAVA_TOOL_OPTIONS="-XX:-UseBASE64Intrinsics"
 
 ENTRYPOINT ["docker-entrypoint.sh"]

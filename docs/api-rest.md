@@ -3044,13 +3044,20 @@ comprobaciones que no se pueden hacer en local.
 
 6. **Comprobar Java4Shell (CVE-2026-114938): la versión de Java y la bandera.** En el log de arranque
    del servicio:
-   - `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics`, que escribe la propia JVM. Si no aparece,
-     alguien ha puesto en Railway una variable `JAVA_TOOL_OPTIONS` que sustituye a la de la imagen. La
-     bandera sigue en la línea de `java` de `docker-entrypoint.sh`, pero hay que quitar esa variable o
-     añadirle la bandera.
+   - `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics`, que escribe la propia JVM. Si sale con otro
+     valor, o no sale, alguien ha puesto en Railway una variable `JAVA_TOOL_OPTIONS` que sustituye a la de
+     la imagen. La bandera sigue en la línea de `java` de `docker-entrypoint.sh`, pero hay que quitar esa
+     variable o añadirle la bandera.
+   - Que el servicio **no tiene `_JAVA_OPTIONS`**. Es la única variable que la JVM lee después de la línea
+     de comandos, y con ella se podría volver a activar el intrínseco; por eso `docker-entrypoint.sh` no
+     arranca si toca la bandera, y lo dice en el log.
+   - Que **no hay un comando de arranque propio** (*Custom Start Command*) en el servicio: se saltaría
+     `docker-entrypoint.sh`, y la bandera quedaría solo en `JAVA_TOOL_OPTIONS`.
    - `Starting BackendApplication using Java 17.0.x`: tiene que ser **17.0.21.1 o posterior**. Mientras
-     la imagen base no esté corregida —a 19-11-2026, Docker Hub no tiene ninguna etiqueta
-     `eclipse-temurin` 17.0.21.1—, saldrá 17.0.21 y la protección es solo la bandera.
+     la imagen base no esté corregida, saldrá 17.0.21 y la protección es solo la bandera. En la última
+     comprobación, el 22-11-2026, Docker Hub no tenía ninguna etiqueta `eclipse-temurin` 17.0.21.1; se
+     repite con
+     `https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags?name=17.0.21.1`.
    - Si Railway da acceso a la consola del contenedor, `ps -o args` debe enseñar
      `java -XX:-UseBASE64Intrinsics -jar /app/app.jar`. Con un JDK a mano, `jcmd 1 VM.flags -all` debe
      dar `UseBASE64Intrinsics = false {command line}`; la imagen es un JRE y no trae `jcmd`.
