@@ -2928,9 +2928,16 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | La query string del enlace, fuera de los logs | Sin log de accesos de Tomcat; `logging.level.root=WARN` y ningún `DEBUG` en `org.springframework.web`, `org.springframework.security` ni Tomcat | — |
 | Fotos sin base pública | Ni `app.fotos.url-publica` ni `app.fotos.exigir-https`: la URL de una foto es `/fotos/<nombre>` (§1) | — |
 
-**Tres comprobaciones quedan para Railway**, la de C1, la de D4 y la de la página del enlace con su
-dominio real, porque dependen de la plataforma y no se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
-el despliegue*, más abajo.
+**La JVM arranca siempre con `-XX:-UseBASE64Intrinsics`** (Java4Shell, CVE-2026-114938): en
+`ENV JAVA_TOOL_OPTIONS` del `Dockerfile` y en cada línea de `java` de `docker-entrypoint.sh`.
+`ImagenDockerTest` falla si falta en cualquiera de los dos sitios; su comprobación de que la base es
+17.0.21.1 o posterior, con etiqueta exacta, espera desactivada a que Docker Hub publique esa imagen.
+Detalle en el informe ENS, *Gestión de vulnerabilidades*.
+
+**Cuatro comprobaciones quedan para Railway**: la de C1, la de D4, la de la página del enlace con su
+dominio real y la de la versión de Java con su bandera. Dependen de la plataforma y no se pueden
+probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para el
+despliegue*, más abajo.
 
 ### Variables de entorno de producción
 
@@ -2969,7 +2976,7 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 
 ### Lista para el despliegue
 
-Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3, 4 y 5 son las
+Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3, 4, 5 y 6 son las
 comprobaciones que no se pueden hacer en local.
 
 1. **Crear** en el servicio de la API las dos variables del correo y la base de su enlace:
@@ -3034,6 +3041,21 @@ comprobaciones que no se pueden hacer en local.
      Railway guarda la query string, y la aplicación no lo puede evitar. Queda como riesgo residual acotado:
      ese log solo lo leen los miembros del proyecto en Railway, y el enlace caduca en una hora y vale una
      sola vez —para entonces ya está usado—. Se anota aquí y en el informe ENS.
+
+6. **Comprobar Java4Shell (CVE-2026-114938): la versión de Java y la bandera.** En el log de arranque
+   del servicio:
+   - `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics`, que escribe la propia JVM. Si no aparece,
+     alguien ha puesto en Railway una variable `JAVA_TOOL_OPTIONS` que sustituye a la de la imagen. La
+     bandera sigue en la línea de `java` de `docker-entrypoint.sh`, pero hay que quitar esa variable o
+     añadirle la bandera.
+   - `Starting BackendApplication using Java 17.0.x`: tiene que ser **17.0.21.1 o posterior**. Mientras
+     la imagen base no esté corregida —a 19-11-2026, Docker Hub no tiene ninguna etiqueta
+     `eclipse-temurin` 17.0.21.1—, saldrá 17.0.21 y la protección es solo la bandera.
+   - Si Railway da acceso a la consola del contenedor, `ps -o args` debe enseñar
+     `java -XX:-UseBASE64Intrinsics -jar /app/app.jar`. Con un JDK a mano, `jcmd 1 VM.flags -all` debe
+     dar `UseBASE64Intrinsics = false {command line}`; la imagen es un JRE y no trae `jcmd`.
+   - Para saber si el riesgo aplicaba, `java -Xlog:os+cpu -version` en el contenedor dice si la CPU de
+     Railway tiene `avx512_vbmi`. La bandera va igualmente: no depende de la máquina que toque.
 
 ### Riesgos residuales y limitaciones conocidas
 
