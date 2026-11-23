@@ -1,0 +1,64 @@
+# Actualizaciones de dependencias y de imágenes, cada semana.
+#
+# Las propuestas van contra develop, no contra main: es GitFlow (CLAUDE.md), y
+# cada PR de Dependabot pasa por la suite como cualquier otra rama.
+#
+# Por qué existe (informe ENS, gestión de vulnerabilidades): la base de la
+# imagen está fijada por digest para que no cambie sola (Java4Shell,
+# CVE-2026-114938), y eso tiene un precio: tampoco recibe sola los parches
+# siguientes. Dependabot propone el digest nuevo cada vez que Amazon reconstruye
+# la etiqueta.
+#
+# Los saltos de versión principal —Java 17 a 21, Spring Boot 4 a 5— no se
+# proponen solos: cambian el contrato o la plataforma y se deciden aparte.
+version: 2
+updates:
+  # Las imágenes del Dockerfile: amazoncorretto en las dos etapas.
+  - package-ecosystem: "docker"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Europe/Madrid"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+
+  # Las de docker-compose.yml, solo de desarrollo: PostGIS y Mailpit.
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Europe/Madrid"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+
+  # Las dependencias del pom.xml. Las menores y los parches van juntos en una
+  # sola propuesta por semana, para no llenar develop de PR de una línea.
+  - package-ecosystem: "maven"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Europe/Madrid"
+    open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      maven-menores-y-parches:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "fix"
+      include: "scope"
