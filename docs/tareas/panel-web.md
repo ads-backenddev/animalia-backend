@@ -1,0 +1,112 @@
+# Tarea: panel web de gestión (protectoras y administradores)
+
+Rama `feature/panel-web`, desde `develop` en `169e4ea`. Clasificación: **GRANDE**
+(autenticación nueva y permisos).
+
+## Alcance
+
+Panel HTML renderizado en el servidor (Thymeleaf) dentro del mismo backend, en
+`/gestion/**`, para dos perfiles:
+
+- **Protectora ACTIVA**: sus animales (listado, alta, edición, foto, retirada),
+  los interesados (matches de adopción) y el chat con consulta periódica.
+- **Administrador**: protectoras pendientes (aprobar o rechazar), usuarios
+  (buscar, bloquear, desbloquear) y reportes (listar y resolver).
+
+Fuera de alcance: el resumen con estadísticas, la vista de valoraciones y
+cualquier migración nueva.
+
+## Decisiones (del usuario; no se cambian sin consultarle)
+
+1. Thymeleaf en el servidor; vuelve la dependencia `spring-boot-starter-thymeleaf`.
+2. El panel llama a los servicios existentes, nunca a la API por HTTP, y no
+   duplica reglas de negocio ni de permisos.
+3. Sesión con cookie y formulario de login, mismas credenciales que la app. Una
+   segunda `SecurityFilterChain` solo para `/gestion/**`; la de la API no se toca.
+4. Solo entran protectoras ACTIVAS y administradores; un ciudadano recibe un
+   error de acceso aunque la contraseña sea correcta.
+5. Chat con consulta periódica cada 5 s, sin WebSocket en el navegador.
+6. Diseño sencillo de escritorio: fondo `#FBF1E5`, principal `#8B3A3A`, radio 16,
+   la tipografía de la página de restablecer (la del sistema). Solo español.
+   Sin CDN ni recursos externos.
+7. Las fotos son rutas relativas `/fotos/<nombre>` y se usan tal cual.
+
+## Resultado de la exploración (punto 0)
+
+- **Endpoints que ya existen**: `/api/protectoras/panel/{animales,solicitudes,
+  valoraciones,resumen}` (`ProtectoraPanelService`, que exige la protectora
+  ACTIVA en cada llamada); `/api/adopcion` POST/PUT/DELETE
+  (`AnimalAdopcionService`, con la propiedad del animal); `/api/admin/**`
+  (`AdminService`: usuarios, protectoras, reportes y publicaciones).
+- **Rutas**: nada usa `/gestion`. Se adopta la propuesta: `/gestion/**`, con
+  `/gestion/login`.
+- **Chat**: el envío ya existe por REST (`POST /api/chats/{id}/mensajes`) y por
+  STOMP; los dos usan `MensajeService.enviar`, que comprueba el participante y
+  difunde en `/topic/chat/{id}` tras el commit. El panel usa ese mismo método:
+  no hace falta uno nuevo. Para la consulta periódica se añade a `ChatService`
+  la lectura de los mensajes posteriores a uno dado, con la misma comprobación
+  de participante.
+- **Protectoras**: se registran por `POST /api/auth/registro/protectora` en
+  PENDIENTE y las aprueba o rechaza `AdminService`; rechazar una ACTIVA retira
+  sus animales disponibles, igual que bloquear su cuenta.
+- **Fotos**: `FotoService.subir` (cupo diario, formato real, recodificación que
+  quita el EXIF) y `exigirPropia` (la ruta relativa tiene que ser del usuario),
+  que ya llama `AnimalAdopcionService` al publicar o cambiar la foto.
+- **Huecos que el panel necesita y no rompen ninguna decisión**:
+  - Buscar usuarios: hoy solo se filtra por rol y estado. Se añade un filtro de
+    texto (nombre o email) a `UsuarioAdminSpec`, sin migración.
+  - Leer un animal propio para el formulario de edición: se expone la
+    comprobación de propiedad que ya tiene `AnimalAdopcionService`.
+  - `GlobalExceptionHandler` es un `@RestControllerAdvice` global: las páginas
+    del panel necesitan su propio manejador, que renderice HTML.
+  - `CLAUDE.md` decía «Thymeleaf + Bootstrap 5»: Bootstrap queda fuera por la
+    decisión 6 (sin recursos externos; el CSS es propio).
+
+## Diseño
+
+- **Cadenas**: `GestionSecurityConfig` con `@Order(1)` y `securityMatcher
+  ("/gestion/**")`. La de la API no cambia: sin orden, va detrás y atiende el
+  resto. La del panel no lleva `JwtAuthFilter`; la de la API es STATELESS y no
+  lee la sesión.
+- **Login**: `formLogin` con un `AuthenticationProvider` propio que llama a
+  `AuthService.loginPanel` (las mismas comprobaciones que el login de la API,
+  más el rol). Límite de intentos con `ControlIntentosService` y **las mismas
+  claves** que la API (`ip:` y `cuenta:/api/auth/login:`), así que los intentos
+  por la app y por el panel suman en el mismo contador.
+- **Sesión**: cookie `RA_GESTION`, HttpOnly, SameSite=Lax, Secure en prod, ruta
+  `/gestion` (no viaja a `/api`), solo por cookie (nada de `;jsessionid`).
+  30 minutos de inactividad. Nuevo identificador al entrar. Logout por POST.
+- **Vigencia**: un filtro comprueba en cada petición autenticada que la cuenta
+  siga activa, con su rol y (si es protectora) ACTIVA, y que la contraseña no
+  haya cambiado desde el login; si no, invalida la sesión.
+- **Inactividad y consulta periódica**: la consulta del chat cada 5 s mantendría
+  viva la sesión de Tomcat para siempre. El filtro guarda la última petición
+  hecha por la persona y no cuenta las automáticas (cabecera
+  `X-Peticion-Automatica`); pasados 30 minutos sin ninguna, expulsa.
+- **Cabeceras**: CSP `default-src 'self'` con `frame-ancestors 'none'`,
+  `form-action 'self'` y `base-uri 'none'`; `Referrer-Policy: no-referrer`;
+  `nosniff`; `Cache-Control: no-store` (Spring Security lo pone en todas las
+  respuestas de la cadena).
+- **Confirmación** de las acciones: `confirm()` desde un JS propio en los
+  formularios marcados con `data-confirmar` (sin JS en línea por la CSP).
+
+## Subtareas
+
+| # | Subtarea | Estado |
+|---|----------|--------|
+| 0 | Exploración y este documento | hecho |
+| 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | pendiente |
+| 2 | Protectora: animales, interesados, chat con consulta periódica | pendiente |
+| 3 | Administrador: protectoras, usuarios, reportes | pendiente |
+| 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | pendiente |
+| 6 | Prueba de humo en local con navegador automatizado | pendiente |
+| 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | pendiente |
+| — | Revisión de la rama completa y correcciones | pendiente |
+
+## Verificado
+
+- (se rellena al avanzar)
+
+## Pendiente
+
+- (se rellena al avanzar)
