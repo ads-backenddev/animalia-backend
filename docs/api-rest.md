@@ -2928,9 +2928,26 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | La query string del enlace, fuera de los logs | Sin log de accesos de Tomcat; `logging.level.root=WARN` y ningún `DEBUG` en `org.springframework.web`, `org.springframework.security` ni Tomcat | — |
 | Fotos sin base pública | Ni `app.fotos.url-publica` ni `app.fotos.exigir-https`: la URL de una foto es `/fotos/<nombre>` (§1) | — |
 
-**Tres comprobaciones quedan para Railway**, la de C1, la de D4 y la de la página del enlace con su
-dominio real, porque dependen de la plataforma y no se pueden probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para
-el despliegue*, más abajo.
+**La imagen está corregida frente a Java4Shell (CVE-2026-114938), no solo mitigada.**
+- **La base:** las dos etapas usan Amazon Corretto **17.0.21.1.2** (`amazoncorretto:17.0.21-alpine3.24`),
+  fijada por digest. Es el mismo JDK que el de desarrollo, así que local y producción corren la misma JVM.
+  - **Por qué el digest:** Corretto no publica una etiqueta con el `.1.2`, sino que reconstruye la de
+    `17.0.21` en el mismo sitio, y el nombre no distingue la versión afectada de la corregida.
+  - **Por qué además la comprobación al construir:** el digest tampoco dice qué Java lleva. Cada etapa
+    comprueba su versión, y con una JVM anterior a `JAVA_MINIMA` (17.0.21.1.2) la imagen no se construye.
+- **La bandera:** la JVM sigue arrancando siempre con `-XX:-UseBASE64Intrinsics`, como defensa en
+  profundidad. Va en `ENV JAVA_TOOL_OPTIONS` del `Dockerfile` y en cada línea de `java` de
+  `docker-entrypoint.sh`.
+- **`ImagenDockerTest`:** exige la base, el digest, `JAVA_MINIMA` y la bandera.
+- **Dependabot** (`.github/dependabot.yml`) propone cada semana el digest nuevo cuando Amazon reconstruye
+  la etiqueta, y las actualizaciones de Maven.
+
+Detalle en el informe ENS, *Gestión de vulnerabilidades*.
+
+**Cuatro comprobaciones quedan para Railway**: la de C1, la de D4, la de la página del enlace con su
+dominio real y la de la versión de Java con su bandera. Dependen de la plataforma y no se pueden
+probar en local. Están, con el resto de lo que hay que hacer al desplegar, en la *Lista para el
+despliegue*, más abajo.
 
 ### Variables de entorno de producción
 
@@ -2969,7 +2986,7 @@ Solo nombres. **Obligatoria** quiere decir que, si falta, la aplicación no arra
 
 ### Lista para el despliegue
 
-Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3, 4 y 5 son las
+Lo que hay que hacer en Railway al desplegar este bloque, en este orden. Los pasos 3, 4, 5 y 6 son las
 comprobaciones que no se pueden hacer en local.
 
 1. **Crear** en el servicio de la API las dos variables del correo y la base de su enlace:
@@ -3034,6 +3051,25 @@ comprobaciones que no se pueden hacer en local.
      Railway guarda la query string, y la aplicación no lo puede evitar. Queda como riesgo residual acotado:
      ese log solo lo leen los miembros del proyecto en Railway, y el enlace caduca en una hora y vale una
      sola vez —para entonces ya está usado—. Se anota aquí y en el informe ENS.
+
+6. **Comprobar Java4Shell (CVE-2026-114938): la versión de Java y la bandera.** En el log de arranque
+   del servicio:
+   - `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics`, que escribe la propia JVM. Si sale con otro
+     valor, o no sale, alguien ha puesto en Railway una variable `JAVA_TOOL_OPTIONS` que sustituye a la de
+     la imagen. La bandera sigue en la línea de `java` de `docker-entrypoint.sh`, pero hay que quitar esa
+     variable o añadirle la bandera.
+   - Que el servicio **no tiene `_JAVA_OPTIONS`**. Es la única variable que la JVM lee después de la línea
+     de comandos, y con ella se podría volver a activar el intrínseco; por eso `docker-entrypoint.sh` no
+     arranca si toca la bandera, y lo dice en el log.
+   - Que **no hay un comando de arranque propio** (*Custom Start Command*) en el servicio: se saltaría
+     `docker-entrypoint.sh`, y la bandera quedaría solo en `JAVA_TOOL_OPTIONS`.
+   - `Starting BackendApplication ... using Java 17.0.21.1`, o posterior: la imagen es Corretto
+     17.0.21.1.2. Si sale otra versión, la imagen desplegada no es la de este `Dockerfile`.
+   - Si Railway da acceso a la consola del contenedor, `ps -o args` debe enseñar
+     `java -XX:-UseBASE64Intrinsics -jar /app/app.jar`, y `jcmd 1 VM.flags -all`, lanzado como `spring`
+     —la imagen es un JDK y lo trae—, debe dar `UseBASE64Intrinsics = false {command line}`.
+   - Para saber si el riesgo aplicaba, `java -Xlog:os+cpu -version` en el contenedor dice si la CPU de
+     Railway tiene `avx512_vbmi`. La bandera va igualmente: no depende de la máquina que toque.
 
 ### Riesgos residuales y limitaciones conocidas
 

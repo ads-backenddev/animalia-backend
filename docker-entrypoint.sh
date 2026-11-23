@@ -18,12 +18,23 @@
 # =============================================================================
 set -eu
 
+# Java4Shell (CVE-2026-114938): java arranca siempre con -XX:-UseBASE64Intrinsics
+# (abajo, y en JAVA_TOOL_OPTIONS del Dockerfile). La JVM procesa _JAVA_OPTIONS
+# DESPUES de la linea de comandos, y con ella se podria volver a activar el
+# intrinseco: si esa variable toca la bandera, no se arranca.
+case "${_JAVA_OPTIONS:-}" in
+    *UseBASE64Intrinsics*)
+        echo "_JAVA_OPTIONS no puede tocar UseBASE64Intrinsics (CVE-2026-114938): quita la variable" >&2
+        exit 1
+        ;;
+esac
+
 if [ "$(id -u)" = "0" ]; then
     if [ -n "${FOTOS_DIR:-}" ]; then
         mkdir -p "$FOTOS_DIR"
         chown spring:spring "$FOTOS_DIR"
     fi
-    exec su-exec spring java -jar /app/app.jar "$@"
+    exec su-exec spring java -XX:-UseBASE64Intrinsics -jar /app/app.jar "$@"
 fi
 
-exec java -jar /app/app.jar "$@"
+exec java -XX:-UseBASE64Intrinsics -jar /app/app.jar "$@"
