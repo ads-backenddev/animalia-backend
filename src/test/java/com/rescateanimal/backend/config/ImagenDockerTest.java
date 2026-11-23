@@ -1,6 +1,5 @@
 package com.rescateanimal.backend.config;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -17,27 +16,30 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La imagen de producción frente a Java4Shell (CVE-2026-114938): la JVM arranca
- * siempre sin el intrínseco Base64 de HotSpot, y la base es una versión de Java
- * corregida.
+ * La imagen de producción frente a Java4Shell (CVE-2026-114938): la base es
+ * Amazon Corretto 17.0.21.1.2 o posterior, fijada por digest y la misma en las
+ * dos etapas, y la JVM arranca siempre sin el intrínseco Base64 de HotSpot.
  *
  * Lee el Dockerfile y docker-entrypoint.sh como están, sin construir nada. Son
  * comprobaciones de texto, así que cada una está en una función que se prueba
  * también con entradas inventadas, para saber que caería si el texto fuera
- * otro. Que la bandera llega de verdad al proceso se comprobó sobre la imagen
- * construida, con jcmd lanzado desde un contenedor JDK aparte (la imagen es un
- * JRE): informe ENS, gestión de vulnerabilidades.
+ * otro. Lo que el texto no puede decir —qué versión de Java hay detrás de un
+ * digest— lo comprueba el propio Dockerfile al construir (JAVA_MINIMA), y se
+ * verificó sobre la imagen construida con java -version y jcmd: informe ENS,
+ * gestión de vulnerabilidades.
  */
 class ImagenDockerTest {
 
     static final String BANDERA = "-XX:-UseBASE64Intrinsics";
 
-    /** La primera versión de Java 17 corregida: 17.0.21.1. */
-    static final int[] CORREGIDA = {17, 0, 21, 1};
+    /** La primera versión de Corretto 17 corregida: 17.0.21.1.2. */
+    static final int[] CORREGIDA = {17, 0, 21, 1, 2};
 
     private static final Pattern FROM = Pattern.compile("(?i)^\\s*FROM\\s+(?:--\\S+\\s+)*(\\S+)(?:\\s+AS\\s+\\S+)?\\s*$");
-    private static final Pattern TEMURIN = Pattern.compile(
-            "^eclipse-temurin:(\\d+)\\.(\\d+)\\.(\\d+)(?:\\.(\\d+))?_(\\d+)-jre(?:-\\S+)?$");
+    private static final Pattern CORRETTO = Pattern.compile(
+            "^amazoncorretto:17(?:\\.\\d+)*-alpine\\d+(?:\\.\\d+)*@sha256:[0-9a-f]{64}$");
+    private static final Pattern JAVA_MINIMA = Pattern.compile("^ARG\\s+JAVA_MINIMA=(\\d+(?:\\.\\d+)*)\\s*$");
+    private static final String COMPROBACION = "sort -V | head -n1)\" = \"$JAVA_MINIMA\" ]";
     private static final Pattern TOOL_OPTIONS = Pattern.compile("^\\s*ENV\\s+.*\\bJAVA_TOOL_OPTIONS[=\\s]\"?([^\"]*)\"?\\s*$");
     private static final Pattern ARRANQUE = Pattern.compile(
             "^exec\\s+(?:su-exec\\s+\\S+\\s+)?java\\s+(?:\\S+\\s+)*?" + Pattern.quote(BANDERA) + "\\s+(?:\\S+\\s+)*?-jar\\s.*$");
@@ -45,6 +47,25 @@ class ImagenDockerTest {
     // -----------------------------------------------------------------------
     // Contra los ficheros de verdad
     // -----------------------------------------------------------------------
+
+    @Test
+    @DisplayName("Las dos etapas usan la misma base: Amazon Corretto 17 en Alpine, fijada por digest")
+    void baseCorretto() throws Exception {
+        List<String> bases = bases(lineas("Dockerfile"));
+
+        assertThat(bases).as("compilación y ejecución").hasSize(2).allMatch(ImagenDockerTest::esCorrettoFijada);
+        assertThat(bases.get(0)).as("el mismo JDK en las dos").isEqualTo(bases.get(1));
+    }
+
+    @Test
+    @DisplayName("JAVA_MINIMA es 17.0.21.1.2 o posterior, y cada etapa la comprueba al construir")
+    void versionMinimaComprobada() throws Exception {
+        List<String> dockerfile = lineas("Dockerfile");
+
+        assertThat(javaMinima(dockerfile)).hasValueSatisfying(
+                minima -> assertThat(esCorregida(minima)).as(minima).isTrue());
+        assertThat(etapasSinComprobacion(dockerfile)).isEmpty();
+    }
 
     @Test
     @DisplayName("La última etapa del Dockerfile fija JAVA_TOOL_OPTIONS con la bandera")
@@ -68,47 +89,58 @@ class ImagenDockerTest {
         assertThat(entrada.indexOf("case \"${_JAVA_OPTIONS:-}\" in")).isLessThan(entrada.indexOf("\n    exec "));
     }
 
-    /*
-     * PENDIENTE de la imagen corregida. Adoptium publicó Temurin 17.0.21.1+2 como
-     * binario el 18-11-2026, pero en la última comprobación (22-11-2026) Docker
-     * Hub no tenía ninguna etiqueta eclipse-temurin 17.0.21.1, y el Dockerfile
-     * sigue en la móvil 17-jre-alpine (17.0.21+9, afectada). Activa, la suite
-     * estaría en rojo; se activa en el mismo commit que fije la etiqueta exacta.
-     * Para repetir la comprobación:
-     *   https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags?name=17.0.21.1
-     */
-    @Test
-    @Disabled("Pendiente: no hay imagen eclipse-temurin 17.0.21.1 en Docker Hub (última comprobación: 22-11-2026)")
-    @DisplayName("La base de ejecución es eclipse-temurin con una etiqueta exacta, 17.0.21.1 o posterior")
-    void baseCorregida() throws Exception {
-        assertThat(baseDeLaImagenFinal(lineas("Dockerfile"))).hasValueSatisfying(
-                base -> assertThat(esCorregida(base)).as(base).isTrue());
-    }
-
     // -----------------------------------------------------------------------
     // Las mismas comprobaciones, contra entradas inventadas
     // -----------------------------------------------------------------------
 
     @Test
-    @DisplayName("esCorregida, con etiquetas reales de Docker Hub")
-    void etiquetasReales() {
-        assertThat(esCorregida("eclipse-temurin:17.0.21.1_2-jre-alpine")).isTrue();
-        assertThat(esCorregida("eclipse-temurin:17.0.22_7-jre-alpine-3.24")).isTrue();
-        assertThat(esCorregida("eclipse-temurin:17.0.21_9-jre-alpine-3.22")).as("17.0.21, afectada").isFalse();
-        assertThat(esCorregida("eclipse-temurin:17.0.20.1_1-jre")).isFalse();
-        assertThat(esCorregida("eclipse-temurin:17-jre-alpine")).as("etiqueta móvil").isFalse();
-        assertThat(esCorregida("eclipse-temurin:17.0.21.1_2-jdk-alpine")).as("JDK, no JRE").isFalse();
-        assertThat(esCorregida("eclipse-temurin:21.0.13.1_2-jre-alpine")).as("otra línea principal").isFalse();
+    @DisplayName("esCorrettoFijada, con referencias reales de Docker Hub")
+    void referenciasReales() {
+        String digest = "@sha256:45f029c659c0205534dee537231ba394daaea0b14ecbad59b55af9135a2c5211";
+        assertThat(esCorrettoFijada("amazoncorretto:17.0.21-alpine3.24" + digest)).isTrue();
+        assertThat(esCorrettoFijada("amazoncorretto:17-alpine3.22" + digest)).isTrue();
+        assertThat(esCorrettoFijada("amazoncorretto:17.0.21-alpine3.24")).as("sin digest").isFalse();
+        assertThat(esCorrettoFijada("amazoncorretto:17.0.21-al2023" + digest)).as("no es Alpine").isFalse();
+        assertThat(esCorrettoFijada("amazoncorretto:21-alpine3.24" + digest)).as("otra línea principal").isFalse();
+        assertThat(esCorrettoFijada("eclipse-temurin:17-jre-alpine")).isFalse();
+        assertThat(esCorrettoFijada("maven:3.9-amazoncorretto-17-alpine" + digest)).isFalse();
+    }
+
+    @Test
+    @DisplayName("esCorregida compara la versión de Corretto número a número")
+    void versionesDeCorretto() {
+        assertThat(esCorregida("17.0.21.1.2")).isTrue();
+        assertThat(esCorregida("17.0.21.1.10")).isTrue();
+        assertThat(esCorregida("17.0.22.7.1")).isTrue();
+        assertThat(esCorregida("17.0.21.1.1")).isFalse();
+        assertThat(esCorregida("17.0.21")).as("la afectada").isFalse();
+        assertThat(esCorregida("17.0.20.12.1")).as("la de maven:3.9-amazoncorretto-17").isFalse();
+        assertThat(esCorregida("21.0.13.1.2")).as("otra línea principal").isFalse();
+    }
+
+    @Test
+    @DisplayName("La comprobación de versión tiene que estar en cada etapa, y JAVA_MINIMA declarada")
+    void etapasInventadas() {
+        String digest = "@sha256:" + "a".repeat(64);
+        List<String> dockerfile = List.of(
+                "ARG JAVA_MINIMA=17.0.21.1",
+                "FROM amazoncorretto:17-alpine3.24" + digest + " AS build",
+                "RUN v=1 && [ \"$(printf x | sort -V | head -n1)\" = \"$JAVA_MINIMA\" ] || exit 1",
+                "FROM amazoncorretto:17-alpine3.24" + digest);
+        assertThat(etapasSinComprobacion(dockerfile)).containsExactly("amazoncorretto:17-alpine3.24" + digest);
+        assertThat(javaMinima(dockerfile)).contains("17.0.21.1");
+        assertThat(esCorregida("17.0.21.1")).as("17.0.21.1 a secas es anterior a 17.0.21.1.2").isFalse();
+        assertThat(javaMinima(List.of("FROM x"))).isEmpty();
     }
 
     @Test
     @DisplayName("La base es la de la última etapa, con AS y --platform incluidos")
     void ultimaEtapa() {
         List<String> dockerfile = List.of(
-                "FROM maven:3.9-eclipse-temurin-17 AS build",
+                "FROM maven:3.9-amazoncorretto-17 AS build",
                 "ENV JAVA_TOOL_OPTIONS=\"-XX:-UseBASE64Intrinsics\"",
-                "FROM --platform=linux/amd64 eclipse-temurin:17.0.21.1_2-jre-alpine AS ejecucion");
-        assertThat(baseDeLaImagenFinal(dockerfile)).contains("eclipse-temurin:17.0.21.1_2-jre-alpine");
+                "FROM --platform=linux/amd64 amazoncorretto:17-alpine3.24@sha256:" + "b".repeat(64) + " AS ejecucion");
+        assertThat(bases(dockerfile)).last().isEqualTo("amazoncorretto:17-alpine3.24@sha256:" + "b".repeat(64));
         assertThat(toolOptionsDeLaImagenFinal(dockerfile)).as("la de la etapa de compilación no vale").isEmpty();
     }
 
@@ -116,11 +148,11 @@ class ImagenDockerTest {
     @DisplayName("JAVA_TOOL_OPTIONS: cuenta la última asignación de la etapa final")
     void ultimaAsignacion() {
         assertThat(toolOptionsDeLaImagenFinal(List.of(
-                "FROM eclipse-temurin:17-jre-alpine",
+                "FROM amazoncorretto:17-alpine3.24",
                 "ENV JAVA_TOOL_OPTIONS=\"-XX:-UseBASE64Intrinsics\"",
                 "ENV JAVA_TOOL_OPTIONS=\"\""))).contains("");
         assertThat(toolOptionsDeLaImagenFinal(List.of(
-                "FROM eclipse-temurin:17-jre-alpine",
+                "FROM amazoncorretto:17-alpine3.24",
                 "ENV JAVA_TOOL_OPTIONS \"-Xmx256m -XX:-UseBASE64Intrinsics\""))).contains("-Xmx256m -XX:-UseBASE64Intrinsics");
     }
 
@@ -143,26 +175,53 @@ class ImagenDockerTest {
     // Las comprobaciones
     // -----------------------------------------------------------------------
 
-    /** Si la base es eclipse-temurin 17, JRE, con etiqueta exacta y 17.0.21.1 o posterior. */
-    static boolean esCorregida(String base) {
-        Matcher etiqueta = TEMURIN.matcher(base);
-        if (!etiqueta.matches() || Integer.parseInt(etiqueta.group(1)) != CORREGIDA[0]) {
-            return false;
-        }
-        int[] version = {Integer.parseInt(etiqueta.group(1)), Integer.parseInt(etiqueta.group(2)),
-                Integer.parseInt(etiqueta.group(3)), etiqueta.group(4) == null ? 0 : Integer.parseInt(etiqueta.group(4))};
-        return Arrays.compare(version, CORREGIDA) >= 0;
+    /** Si la referencia es Amazon Corretto 17 sobre Alpine, fijada por digest. */
+    static boolean esCorrettoFijada(String base) {
+        return CORRETTO.matcher(base).matches();
     }
 
-    static Optional<String> baseDeLaImagenFinal(List<String> dockerfile) {
-        Optional<String> base = Optional.empty();
+    /** Si una versión de Corretto (17.0.21.1.2, por ejemplo) es de la línea 17 y no anterior a la corregida. */
+    static boolean esCorregida(String version) {
+        int[] numeros = Arrays.stream(version.split("\\.")).mapToInt(Integer::parseInt).toArray();
+        return numeros[0] == CORREGIDA[0] && Arrays.compare(numeros, CORREGIDA) >= 0;
+    }
+
+    static List<String> bases(List<String> dockerfile) {
+        List<String> bases = new ArrayList<>();
         for (String linea : dockerfile) {
             Matcher from = FROM.matcher(linea);
             if (from.matches()) {
-                base = Optional.of(from.group(1));
+                bases.add(from.group(1));
             }
         }
-        return base;
+        return bases;
+    }
+
+    static Optional<String> javaMinima(List<String> dockerfile) {
+        return dockerfile.stream().map(JAVA_MINIMA::matcher).filter(Matcher::matches).map(m -> m.group(1)).findFirst();
+    }
+
+    /** Las bases de las etapas que no comprueban la versión de Java antes de la siguiente FROM. */
+    static List<String> etapasSinComprobacion(List<String> dockerfile) {
+        List<String> sinComprobar = new ArrayList<>();
+        String etapa = null;
+        boolean comprobada = false;
+        for (String linea : dockerfile) {
+            Matcher from = FROM.matcher(linea);
+            if (from.matches()) {
+                if (etapa != null && !comprobada) {
+                    sinComprobar.add(etapa);
+                }
+                etapa = from.group(1);
+                comprobada = false;
+            } else if (linea.contains(COMPROBACION)) {
+                comprobada = true;
+            }
+        }
+        if (etapa != null && !comprobada) {
+            sinComprobar.add(etapa);
+        }
+        return sinComprobar;
     }
 
     /** El valor de la última JAVA_TOOL_OPTIONS después de la última FROM. */
