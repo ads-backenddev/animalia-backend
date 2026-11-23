@@ -2928,10 +2928,20 @@ carga la configuración de producción como al arrancar, sin base de datos ni re
 | La query string del enlace, fuera de los logs | Sin log de accesos de Tomcat; `logging.level.root=WARN` y ningún `DEBUG` en `org.springframework.web`, `org.springframework.security` ni Tomcat | — |
 | Fotos sin base pública | Ni `app.fotos.url-publica` ni `app.fotos.exigir-https`: la URL de una foto es `/fotos/<nombre>` (§1) | — |
 
-**La JVM arranca siempre con `-XX:-UseBASE64Intrinsics`** (Java4Shell, CVE-2026-114938): en
-`ENV JAVA_TOOL_OPTIONS` del `Dockerfile` y en cada línea de `java` de `docker-entrypoint.sh`.
-`ImagenDockerTest` falla si falta en cualquiera de los dos sitios; su comprobación de que la base es
-17.0.21.1 o posterior, con etiqueta exacta, espera desactivada a que Docker Hub publique esa imagen.
+**La imagen está corregida frente a Java4Shell (CVE-2026-114938), no solo mitigada.**
+- **La base:** las dos etapas usan Amazon Corretto **17.0.21.1.2** (`amazoncorretto:17.0.21-alpine3.24`),
+  fijada por digest. Es el mismo JDK que el de desarrollo, así que local y producción corren la misma JVM.
+  - **Por qué el digest:** Corretto no publica una etiqueta con el `.1.2`, sino que reconstruye la de
+    `17.0.21` en el mismo sitio, y el nombre no distingue la versión afectada de la corregida.
+  - **Por qué además la comprobación al construir:** el digest tampoco dice qué Java lleva. Cada etapa
+    comprueba su versión, y con una JVM anterior a `JAVA_MINIMA` (17.0.21.1.2) la imagen no se construye.
+- **La bandera:** la JVM sigue arrancando siempre con `-XX:-UseBASE64Intrinsics`, como defensa en
+  profundidad. Va en `ENV JAVA_TOOL_OPTIONS` del `Dockerfile` y en cada línea de `java` de
+  `docker-entrypoint.sh`.
+- **`ImagenDockerTest`:** exige la base, el digest, `JAVA_MINIMA` y la bandera.
+- **Dependabot** (`.github/dependabot.yml`) propone cada semana el digest nuevo cuando Amazon reconstruye
+  la etiqueta, y las actualizaciones de Maven.
+
 Detalle en el informe ENS, *Gestión de vulnerabilidades*.
 
 **Cuatro comprobaciones quedan para Railway**: la de C1, la de D4, la de la página del enlace con su
@@ -3053,14 +3063,11 @@ comprobaciones que no se pueden hacer en local.
      arranca si toca la bandera, y lo dice en el log.
    - Que **no hay un comando de arranque propio** (*Custom Start Command*) en el servicio: se saltaría
      `docker-entrypoint.sh`, y la bandera quedaría solo en `JAVA_TOOL_OPTIONS`.
-   - `Starting BackendApplication using Java 17.0.x`: tiene que ser **17.0.21.1 o posterior**. Mientras
-     la imagen base no esté corregida, saldrá 17.0.21 y la protección es solo la bandera. En la última
-     comprobación, el 22-11-2026, Docker Hub no tenía ninguna etiqueta `eclipse-temurin` 17.0.21.1; se
-     repite con
-     `https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags?name=17.0.21.1`.
+   - `Starting BackendApplication ... using Java 17.0.21.1`, o posterior: la imagen es Corretto
+     17.0.21.1.2. Si sale otra versión, la imagen desplegada no es la de este `Dockerfile`.
    - Si Railway da acceso a la consola del contenedor, `ps -o args` debe enseñar
-     `java -XX:-UseBASE64Intrinsics -jar /app/app.jar`. Con un JDK a mano, `jcmd 1 VM.flags -all` debe
-     dar `UseBASE64Intrinsics = false {command line}`; la imagen es un JRE y no trae `jcmd`.
+     `java -XX:-UseBASE64Intrinsics -jar /app/app.jar`, y `jcmd 1 VM.flags -all`, lanzado como `spring`
+     —la imagen es un JDK y lo trae—, debe dar `UseBASE64Intrinsics = false {command line}`.
    - Para saber si el riesgo aplicaba, `java -Xlog:os+cpu -version` en el contenedor dice si la CPU de
      Railway tiene `avx512_vbmi`. La bandera va igualmente: no depende de la máquina que toque.
 
