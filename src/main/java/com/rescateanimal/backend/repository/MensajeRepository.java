@@ -46,6 +46,20 @@ public interface MensajeRepository extends JpaRepository<Mensaje, Long> {
     Page<Mensaje> buscarPorChat(@Param("chatId") Long chatId, Pageable pageable);
 
     /**
+     * Los mensajes de un chat posteriores a uno dado, del más antiguo al más
+     * nuevo: la consulta periódica del chat del panel web. Va por id y no por
+     * fecha por lo mismo que buscarUltimoDeCadaChat: el id es estrictamente
+     * creciente y no hay empates.
+     */
+    @Query("""
+            SELECT m FROM Mensaje m
+            JOIN FETCH m.emisor
+            WHERE m.chat.id = :chatId AND m.id > :desde
+            ORDER BY m.id ASC
+            """)
+    List<Mensaje> buscarPosteriores(@Param("chatId") Long chatId, @Param("desde") long desde, Pageable pageable);
+
+    /**
      * Último mensaje de cada uno de esos chats, para la fila del listado de
      * conversaciones.
      *

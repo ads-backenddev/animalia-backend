@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Interesados')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1>Interesados</h1>
+    <p class="suave">Quién ha mostrado interés por tus animales en la app, del más reciente al más antiguo.</p>
+    <div class="tarjeta">
+        <p th:if="${solicitudes.isEmpty()}" class="suave">Todavía nadie ha mostrado interés por tus animales.</p>
+        <table th:unless="${solicitudes.isEmpty()}">
+            <thead><tr><th>Persona</th><th>Animal</th><th>Estado del animal</th><th>Fecha</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="s : ${solicitudes}">
+                <td th:text="${s.interesado.nombre}">Nombre</td>
+                <td th:text="${s.animalNombre}">Animal</td>
+                <td><span class="estado" th:text="${s.animalEstado}">DISPONIBLE</span></td>
+                <td th:text="${@fechas.de(s.createdAt)}">01/01/2026 10:00</td>
+                <td><a th:if="${s.chatId != null}" class="boton-secundario"
+                       th:href="@{/gestion/protectora/chats/{id}(id=${s.chatId})}">Escribir</a></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

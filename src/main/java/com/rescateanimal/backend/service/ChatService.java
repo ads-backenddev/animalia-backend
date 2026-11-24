@@ -342,6 +342,21 @@ public class ChatService {
      * devolvería la fila equivocada, porque el mismo número existe como
      * avistamiento y como animal.
      */
+    /**
+     * Los mensajes posteriores a `desdeId`, del más antiguo al más nuevo y como
+     * mucho MAXIMO_MENSAJES_POR_PAGINA: lo que pide cada 5 s la página del chat
+     * del panel web, que no abre WebSocket. Solo para los participantes, como el
+     * histórico.
+     */
+    @Transactional(readOnly = true)
+    public List<MensajeResponse> mensajesPosteriores(Long chatId, Long usuarioId, long desdeId) {
+        exigirParticipante(chatId, usuarioId);
+        return mensajeRepository.buscarPosteriores(chatId, Math.max(0, desdeId),
+                        PageRequest.of(0, MAXIMO_MENSAJES_POR_PAGINA)).stream()
+                .map(ChatService::aMensajeResponse)
+                .toList();
+    }
+
     private Participantes resolver(Chat chat) {
         MatchRegistro match = chat.getMatch();
 

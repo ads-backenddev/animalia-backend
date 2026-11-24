@@ -96,7 +96,7 @@ cualquier migración nueva.
 |---|----------|--------|
 | 0 | Exploración y este documento | hecho |
 | 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | hecho |
-| 2 | Protectora: animales, interesados, chat con consulta periódica | pendiente |
+| 2 | Protectora: animales, interesados, chat con consulta periódica | hecho |
 | 3 | Administrador: protectoras, usuarios, reportes | pendiente |
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | pendiente |
 | 6 | Prueba de humo en local con navegador automatizado | pendiente |
@@ -118,7 +118,19 @@ cualquier migración nueva.
   - Suite completa: 1095 pruebas, 0 fallos.
 - Hallazgo de las pruebas: sin `Accept: text/html`, `formLogin` dejaba como punto de entrada el 401 de
   la API del panel. Se fija explícitamente: 401 en `/gestion/api/**` y el login en lo demás.
+- Punto 2:
+  - `GestionProtectoraTest`, 12 pruebas: el listado solo con lo suyo y la retirada con confirmación;
+    alta con foto (ruta relativa propia y en el catálogo de la API); las validaciones del DTO en el
+    alta y en la edición; una foto que no es imagen; edición conservando la foto; retirada con y sin
+    CSRF; animal ajeno (ni formulario, ni guardar, ni retirar, y la foto subida se deshace); la foto y
+    el animal en una sola transacción; interesados solo de la propia; chat (página, envío con y sin
+    CSRF, el ciudadano lo tiene en su histórico, la consulta desde un id) y chat ajeno, todo en 403.
+  - 11 de 11 mutantes muertos. El primero que sobrevivió (la transacción de la edición) se cubrió con
+    la prueba directa al servicio.
+  - Añadidos sin migración: `AnimalAdopcionService.dePropietaria`, `ChatService.mensajesPosteriores`
+    (`MensajeRepository.buscarPosteriores`) y `GestionAnimalesService` (foto y animal en una
+    transacción).
 
 ## Pendiente
 
-- Puntos 2, 3, 5, 6 y 7 y la revisión.
+- Puntos 3, 5, 6 y 7 y la revisión.
