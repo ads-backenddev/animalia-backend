@@ -98,7 +98,7 @@ cualquier migración nueva.
 | 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | hecho |
 | 2 | Protectora: animales, interesados, chat con consulta periódica | hecho |
 | 3 | Administrador: protectoras, usuarios, reportes | hecho |
-| 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | pendiente |
+| 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | hecho |
 | 6 | Prueba de humo en local con navegador automatizado | pendiente |
 | 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | pendiente |
 | — | Revisión de la rama completa y correcciones | pendiente |
@@ -138,7 +138,14 @@ cualquier migración nueva.
   - 10 de 10 mutantes muertos.
   - Añadido sin migración: el filtro de texto de `UsuarioAdminSpec` y la sobrecarga de
     `AdminService.listarUsuarios`; la API no cambia.
+- Punto 5 (las pruebas de cada punto van con él; aquí, las que cruzan las dos cadenas):
+  - `GestionCadenasTest`, 4 pruebas contra el servidor real con HttpClient: la cookie sale HttpOnly,
+    SameSite=Lax, ruta `/gestion` y sin Secure en local, y cambia al entrar; la API responde 401 con la
+    cookie del panel; el panel manda al login (y su JSON, 401) con el token de la API; y un mensaje
+    enviado desde el panel llega por STOMP a `/topic/chat/{id}` a un ciudadano suscrito.
+  - 5 de 5 mutantes muertos: el filtro JWT en la cadena del panel, la API con sesión, la difusión STOMP
+    quitada y la cookie sin HttpOnly o con SameSite=None.
 
 ## Pendiente
 
-- Puntos 5, 6 y 7 y la revisión.
+- Puntos 6 y 7 y la revisión.
