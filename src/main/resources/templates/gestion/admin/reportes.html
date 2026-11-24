@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Reportes')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1>Reportes pendientes</h1>
+    <p class="suave">Del más antiguo al más reciente. Resolver lo marca como revisado y avisa a quien lo envió;
+        no retira nada.</p>
+    <div th:replace="~{gestion/fragmentos :: avisos}"></div>
+    <div class="tarjeta">
+        <p th:if="${reportes.isEmpty()}" class="suave">No hay reportes pendientes.</p>
+        <table th:unless="${reportes.isEmpty()}">
+            <thead><tr><th>Enviado por</th><th>Sobre</th><th>Motivo</th><th>Fecha</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${reportes}">
+                <td th:text="${r.autor.nombre}">Nombre</td>
+                <td th:text="${r.tipoObjetivo.name() == 'USUARIO' ? 'Usuario ' + r.objetivoId
+                        : (r.tipoContenido == null ? 'Publicación ' : r.tipoContenido.name() + ' ') + r.objetivoId}">ALERTA 7</td>
+                <td th:text="${r.motivo}">SPAM</td>
+                <td th:text="${@fechas.de(r.createdAt)}">01/01/2026 10:00</td>
+                <td>
+                    <form method="post" th:action="@{/gestion/admin/reportes/{id}/resolver(id=${r.id})}"
+                          data-confirmar="¿Marcar este reporte como revisado?">
+                        <button type="submit" class="boton">Resolver</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

@@ -97,7 +97,7 @@ cualquier migración nueva.
 | 0 | Exploración y este documento | hecho |
 | 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | hecho |
 | 2 | Protectora: animales, interesados, chat con consulta periódica | hecho |
-| 3 | Administrador: protectoras, usuarios, reportes | pendiente |
+| 3 | Administrador: protectoras, usuarios, reportes | hecho |
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | pendiente |
 | 6 | Prueba de humo en local con navegador automatizado | pendiente |
 | 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | pendiente |
@@ -130,7 +130,15 @@ cualquier migración nueva.
   - Añadidos sin migración: `AnimalAdopcionService.dePropietaria`, `ChatService.mensajesPosteriores`
     (`MensajeRepository.buscarPosteriores`) y `GestionAnimalesService` (foto y animal en una
     transacción).
+- Punto 3:
+  - `GestionAdminTest`, 7 pruebas: aprobar y rechazar (con el motivo del DTO), las confirmaciones en
+    la página, sin CSRF no cambia nada, una protectora no administra, la búsqueda por nombre o email sin
+    distinguir mayúsculas y con los comodines de LIKE escapados, bloquear (motivo, autobloqueo, y la
+    retirada de los animales de la protectora bloqueada) y desbloquear, y resolver un reporte.
+  - 10 de 10 mutantes muertos.
+  - Añadido sin migración: el filtro de texto de `UsuarioAdminSpec` y la sobrecarga de
+    `AdminService.listarUsuarios`; la API no cambia.
 
 ## Pendiente
 
-- Puntos 3, 5, 6 y 7 y la revisión.
+- Puntos 5, 6 y 7 y la revisión.

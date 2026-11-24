@@ -24,7 +24,14 @@ import java.util.List;
  */
 public final class UsuarioAdminSpec {
 
+    /** El carácter de escape de los LIKE de la búsqueda por texto. */
+    private static final char ESCAPE = '!';
+
     private UsuarioAdminSpec() {
+    }
+
+    private static String escaparLike(String texto) {
+        return texto.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**
@@ -35,8 +42,27 @@ public final class UsuarioAdminSpec {
      *               con "filtrar por false"
      */
     public static Specification<Usuario> de(Rol rol, Boolean activo) {
+        return de(rol, activo, null);
+    }
+
+    /**
+     * Lo mismo, y además un texto que tiene que aparecer en el nombre o en el
+     * email, sin distinguir mayúsculas: la búsqueda del panel web de gestión.
+     * Vacío o null es no filtrar por texto.
+     *
+     * Los comodines de LIKE (% y _) y el carácter de escape se escapan: el texto
+     * se busca tal cual, y un "%" no es "cualquier cosa".
+     */
+    public static Specification<Usuario> de(Rol rol, Boolean activo, String texto) {
         return (raiz, consulta, cb) -> {
             List<Predicate> condiciones = new ArrayList<>();
+
+            if (texto != null && !texto.isBlank()) {
+                String patron = "%" + escaparLike(texto.trim().toLowerCase()) + "%";
+                condiciones.add(cb.or(
+                        cb.like(cb.lower(raiz.get("nombre")), patron, ESCAPE),
+                        cb.like(cb.lower(raiz.get("email")), patron, ESCAPE)));
+            }
 
             if (rol != null) {
                 condiciones.add(cb.equal(raiz.get("rol"), rol));

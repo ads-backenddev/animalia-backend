@@ -93,11 +93,21 @@ public class AdminService {
     @Transactional(readOnly = true)
     public PaginaResponse<UsuarioAdminResponse> listarUsuarios(Rol rol, Boolean activo,
                                                                Pageable paginacion) {
+        return listarUsuarios(rol, activo, null, paginacion);
+    }
+
+    /**
+     * Lo mismo con una búsqueda por texto en el nombre o el email, la del panel
+     * web de gestión (UsuarioAdminSpec). La API no la ofrece.
+     */
+    @Transactional(readOnly = true)
+    public PaginaResponse<UsuarioAdminResponse> listarUsuarios(Rol rol, Boolean activo, String texto,
+                                                               Pageable paginacion) {
 
         PageRequest peticion = Paginas.acotada(paginacion, MAXIMO_POR_PAGINA,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
 
-        Page<Usuario> pagina = usuarioRepository.findAll(UsuarioAdminSpec.de(rol, activo), peticion);
+        Page<Usuario> pagina = usuarioRepository.findAll(UsuarioAdminSpec.de(rol, activo, texto), peticion);
 
         return PaginaResponse.de(pagina, AdminService::aUsuarioAdminResponse);
     }
