@@ -95,7 +95,7 @@ cualquier migración nueva.
 | # | Subtarea | Estado |
 |---|----------|--------|
 | 0 | Exploración y este documento | hecho |
-| 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | pendiente |
+| 1 | Seguridad del panel: cadena, login, sesión, CSRF, expulsión, cabeceras | hecho |
 | 2 | Protectora: animales, interesados, chat con consulta periódica | pendiente |
 | 3 | Administrador: protectoras, usuarios, reportes | pendiente |
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | pendiente |
@@ -105,8 +105,20 @@ cualquier migración nueva.
 
 ## Verificado
 
-- (se rellena al avanzar)
+- Punto 1:
+  - `GestionSeguridadTest`, 17 pruebas: sin sesión al login (401 en la API JSON del panel), ciudadano y
+    protectora pendiente o rechazada sin sesión, cada rol solo en lo suyo, CSRF en login, logout y POST,
+    nuevo identificador de sesión al entrar, logout con auditoría y la cookie borrada, expulsión por
+    bloqueo, rechazo, cambio de contraseña e inactividad (las consultas automáticas no cuentan), mensajes
+    del login con lista cerrada y las cuatro cabeceras.
+  - `LimiteIntentosGestionTest`, 5 pruebas: el contador por cuenta compartido con `/api/auth/login` en
+    los dos sentidos, el reinicio tras un login correcto, el límite por IP y los 72 bytes.
+  - `PerfilProdTest`: la cookie en prod es Secure, HttpOnly, Lax y solo `/gestion`, con 30 minutos.
+  - 18 de 18 mutantes muertos.
+  - Suite completa: 1095 pruebas, 0 fallos.
+- Hallazgo de las pruebas: sin `Accept: text/html`, `formLogin` dejaba como punto de entrada el 401 de
+  la API del panel. Se fija explícitamente: 401 en `/gestion/api/**` y el login en lo demás.
 
 ## Pendiente
 
-- (se rellena al avanzar)
+- Puntos 2, 3, 5, 6 y 7 y la revisión.

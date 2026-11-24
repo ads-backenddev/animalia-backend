@@ -137,30 +137,7 @@ public class AuthService {
      */
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest peticion) {
-        Optional<Usuario> encontrado = usuarioRepository.findByEmail(normalizarEmail(peticion.getEmail()));
-
-        if (encontrado.isEmpty()) {
-            // Se compara igualmente contra un hash de descarte. Sin esto, un email
-            // inexistente respondería sin pagar los ~100 ms de BCrypt y el tiempo
-            // de respuesta delataría qué cuentas existen.
-            passwordEncoder.matches(peticion.getPassword(), HASH_DESCARTE);
-            auditoria.registrar(Evento.LOGIN, Resultado.CREDENCIALES_INVALIDAS, null);
-            throw new CredencialesInvalidasException("Email o contraseña incorrectos");
-        }
-
-        Usuario usuario = encontrado.get();
-        if (!passwordEncoder.matches(peticion.getPassword(), usuario.getPasswordHash())) {
-            auditoria.registrar(Evento.LOGIN, Resultado.CREDENCIALES_INVALIDAS, usuario.getId());
-            throw new CredencialesInvalidasException("Email o contraseña incorrectos");
-        }
-
-        try {
-            verificarCuentaOperativa(usuario);
-        } catch (CuentaNoAutorizadaException e) {
-            // Los códigos de verificarCuentaOperativa son los nombres de Resultado.
-            auditoria.registrar(Evento.LOGIN, Resultado.valueOf(e.getCodigo()), usuario.getId());
-            throw e;
-        }
+        Usuario usuario = comprobarCredenciales(peticion.getEmail(), peticion.getPassword(), Evento.LOGIN);
 
         JwtService.TokenAcceso token = jwtService.generarTokenAcceso(UsuarioPrincipal.de(usuario));
         auditoria.registrar(Evento.LOGIN, Resultado.OK, usuario.getId());
@@ -171,6 +148,115 @@ public class AuthService {
                 .expiraEn(token.expiraEn())
                 .usuario(aUsuarioResponse(usuario))
                 .build();
+    }
+
+    /**
+     * Las comprobaciones del login, comunes a la API y al panel web: la
+     * contraseña (con el mismo coste de BCrypt exista o no la cuenta) y que la
+     * cuenta pueda operar. Cada rechazo queda en la auditoría con el evento de
+     * quien llama.
+     */
+    private Usuario comprobarCredenciales(String email, String password, Evento evento) {
+        Optional<Usuario> encontrado = usuarioRepository.findByEmail(normalizarEmail(email));
+
+        if (encontrado.isEmpty()) {
+            // Se compara igualmente contra un hash de descarte. Sin esto, un email
+            // inexistente respondería sin pagar los ~100 ms de BCrypt y el tiempo
+            // de respuesta delataría qué cuentas existen.
+            passwordEncoder.matches(password, HASH_DESCARTE);
+            auditoria.registrar(evento, Resultado.CREDENCIALES_INVALIDAS, null);
+            throw new CredencialesInvalidasException("Email o contraseña incorrectos");
+        }
+
+        Usuario usuario = encontrado.get();
+        if (!passwordEncoder.matches(password, usuario.getPasswordHash())) {
+            auditoria.registrar(evento, Resultado.CREDENCIALES_INVALIDAS, usuario.getId());
+            throw new CredencialesInvalidasException("Email o contraseña incorrectos");
+        }
+
+        try {
+            verificarCuentaOperativa(usuario);
+        } catch (CuentaNoAutorizadaException e) {
+            // Los códigos de verificarCuentaOperativa son los nombres de Resultado.
+            auditoria.registrar(evento, Resultado.valueOf(e.getCodigo()), usuario.getId());
+            throw e;
+        }
+        return usuario;
+    }
+
+    // ---------------------------------------------------------------------
+    // Panel web de gestión (/gestion/**)
+    // ---------------------------------------------------------------------
+
+    /** El código con el que se rechaza a un rol sin panel; es también un Resultado. */
+    public static final String SIN_ACCESO_AL_PANEL = "SIN_ACCESO_AL_PANEL";
+
+    /**
+     * El login del panel web: las mismas comprobaciones que el de la API y,
+     * además, el rol. Solo tienen panel las protectoras (ACTIVAS, que ya lo
+     * exige verificarCuentaOperativa) y los administradores; un ciudadano con la
+     * contraseña buena recibe SIN_ACCESO_AL_PANEL, no una sesión.
+     *
+     * No emite token: la sesión la abre Spring Security con lo que devuelve. El
+     * principal va SIN el hash de la contraseña, porque vive en la sesión
+     * durante toda ella y no lo necesita nadie.
+     *
+     * @throws CredencialesInvalidasException email o contraseña incorrectos
+     * @throws CuentaNoAutorizadaException    bloqueada, protectora sin verificar
+     *                                        o rol sin panel
+     */
+    @Transactional(readOnly = true)
+    public UsuarioPrincipal loginPanel(String email, String password) {
+        Usuario usuario = comprobarCredenciales(email, password, Evento.LOGIN_PANEL);
+
+        if (!tienePanel(usuario.getRol())) {
+            auditoria.registrar(Evento.LOGIN_PANEL, Resultado.SIN_ACCESO_AL_PANEL, usuario.getId());
+            throw new CuentaNoAutorizadaException(SIN_ACCESO_AL_PANEL,
+                    "El panel de gestión es solo para protectoras y administradores");
+        }
+
+        auditoria.registrar(Evento.LOGIN_PANEL, Resultado.OK, usuario.getId());
+        return new UsuarioPrincipal(usuario.getId(), usuario.getEmail(), null, usuario.getRol(),
+                true, usuario.getPasswordChangedAt());
+    }
+
+    /**
+     * Por qué una sesión del panel ya abierta tiene que cerrarse, o vacío si
+     * puede seguir. Se pregunta en cada petición: la sesión dura hasta 30
+     * minutos de inactividad, y en ese tiempo el administrador puede bloquear la
+     * cuenta o rechazar la protectora.
+     *
+     * Son las mismas reglas del login, leídas otra vez de la base de datos, más
+     * dos que solo tienen sentido con una sesión abierta: que el rol sea el
+     * mismo con el que se entró y que la contraseña no haya cambiado desde
+     * entonces (igual que un token emitido antes del cambio deja de valer).
+     *
+     * @param inicioSesion cuándo se entró, para compararlo con el cambio de contraseña
+     */
+    @Transactional(readOnly = true)
+    public Optional<Resultado> motivoParaCerrarSesionPanel(Long usuarioId, Rol rolDeLaSesion,
+                                                           Instant inicioSesion) {
+        Optional<Usuario> encontrado = usuarioRepository.findById(usuarioId);
+        if (encontrado.isEmpty()) {
+            return Optional.of(Resultado.SIN_CUENTA);
+        }
+        Usuario usuario = encontrado.get();
+        try {
+            verificarCuentaOperativa(usuario);
+        } catch (CuentaNoAutorizadaException e) {
+            return Optional.of(Resultado.valueOf(e.getCodigo()));
+        }
+        if (usuario.getRol() != rolDeLaSesion || !tienePanel(usuario.getRol())) {
+            return Optional.of(Resultado.SIN_ACCESO_AL_PANEL);
+        }
+        if (!UsuarioPrincipal.de(usuario).tokenEmitidoSigueVigente(inicioSesion)) {
+            return Optional.of(Resultado.PASSWORD_CAMBIADA);
+        }
+        return Optional.empty();
+    }
+
+    private static boolean tienePanel(Rol rol) {
+        return rol == Rol.PROTECTORA || rol == Rol.ADMIN;
     }
 
     /**

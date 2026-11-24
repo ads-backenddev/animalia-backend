@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Entrar')}"></head>
+<body class="acceso">
+<main class="tarjeta">
+    <h1>Panel de gestión</h1>
+    <p class="entradilla">Para protectoras verificadas y administradores. Entra con el mismo email y la
+        misma contraseña que en la app.</p>
+
+    <p class="aviso aviso-error" th:if="${error}" th:text="${error}" role="alert"></p>
+    <p class="aviso aviso-ok" th:if="${salida}" role="status">Has cerrado la sesión.</p>
+
+    <form method="post" th:action="@{/gestion/login}">
+        <div class="campo">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
+        </div>
+        <div class="campo">
+            <label for="password">Contraseña</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="boton">Entrar</button>
+    </form>
+</main>
+</body>
+</html>
