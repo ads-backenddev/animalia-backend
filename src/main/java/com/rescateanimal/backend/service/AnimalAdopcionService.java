@@ -479,6 +479,17 @@ public class AnimalAdopcionService {
     // ---------------------------------------------------------------------
 
     /**
+     * Un animal de la protectora del usuario, en cualquier estado: el que
+     * rellena el formulario de edición del panel web. Con la misma comprobación
+     * de propiedad que editar o retirar, así que el de otra protectora es
+     * AnimalAjenoException (403) y no se enseña.
+     */
+    @Transactional(readOnly = true)
+    public AnimalAdopcionResponse dePropietaria(Long animalId, Long usuarioId) {
+        return aResponse(exigirPropietaria(animalId, usuarioId));
+    }
+
+    /**
      * Resuelve un animal y exige que lo publicara la protectora del usuario.
      *
      * El 404 va antes que el 403 solo cuando el animal no existe; existiendo, un
@@ -490,17 +501,6 @@ public class AnimalAdopcionService {
      * @throws ResourceNotFoundException si el animal no existe (404)
      * @throws AnimalAjenoException      si es de otra protectora (403)
      */
-    /**
-     * Un animal de la protectora del usuario, en cualquier estado: el que
-     * rellena el formulario de edición del panel web. Con la misma comprobación
-     * de propiedad que editar o retirar, así que el de otra protectora es
-     * AnimalAjenoException (403) y no se enseña.
-     */
-    @Transactional(readOnly = true)
-    public AnimalAdopcionResponse dePropietaria(Long animalId, Long usuarioId) {
-        return aResponse(exigirPropietaria(animalId, usuarioId));
-    }
-
     private AnimalAdopcion exigirPropietaria(Long animalId, Long usuarioId) {
         AnimalAdopcion animal = animalAdopcionRepository.buscarConProtectora(animalId)
                 .orElseThrow(() -> new ResourceNotFoundException(

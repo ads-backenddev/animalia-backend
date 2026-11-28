@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.rescateanimal.backend.dto.request.ActualizarAnimalRequest;
 import com.rescateanimal.backend.dto.request.CrearAnimalRequest;
 import com.rescateanimal.backend.dto.request.CrearMatchRequest;
+import com.rescateanimal.backend.dto.request.EnviarMensajeRequest;
 import com.rescateanimal.backend.exception.AnimalAjenoException;
 import com.rescateanimal.backend.exception.CuentaNoAutorizadaException;
 import com.rescateanimal.backend.dto.response.AnimalAdopcionResponse;
@@ -19,6 +20,7 @@ import com.rescateanimal.backend.model.enums.TipoPublicacion;
 import com.rescateanimal.backend.repository.FotoRepository;
 import com.rescateanimal.backend.service.ChatService;
 import com.rescateanimal.backend.service.GestionAnimalesService;
+import com.rescateanimal.backend.service.MensajeService;
 import com.rescateanimal.backend.service.MatchService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,6 +61,8 @@ class GestionProtectoraTest extends GestionPruebaBase {
     private ChatService chatService;
     @Autowired
     private GestionAnimalesService gestionAnimalesService;
+    @Autowired
+    private MensajeService mensajeService;
     @Autowired
     private FotoRepository fotoRepository;
 
@@ -294,6 +298,20 @@ class GestionProtectoraTest extends GestionPruebaBase {
                 .andExpect(jsonPath("$[0].id").value(id));
         mvc.perform(get("/gestion/api/chats/" + chatId + "/mensajes?desde=" + id).session(sesionA))
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("La página del chat pinta los mensajes en orden de lectura, y arranca la consulta desde el último")
+    void chatEnOrden() throws Exception {
+        Long chatId = chatDelCiudadanoCon(animalDe(protectoraA, "Luna"));
+        Long primero = mensajeService.enviar(chatId, ciudadano.getId(), new EnviarMensajeRequest("Primero " + sufijo)).getId();
+        Long segundo = mensajeService.enviar(chatId, protectoraA.getUsuario().getId(),
+                new EnviarMensajeRequest("Segundo " + sufijo)).getId();
+
+        String pagina = mvc.perform(get("/gestion/protectora/chats/" + chatId).session(sesionA))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pagina.indexOf("Primero " + sufijo)).isPositive().isLessThan(pagina.indexOf("Segundo " + sufijo));
+        assertThat(pagina).contains("data-ultimo=\"" + segundo + "\"").contains("data-id=\"" + primero + "\"");
     }
 
     @Test

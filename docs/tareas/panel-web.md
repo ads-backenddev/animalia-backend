@@ -101,7 +101,7 @@ cualquier migración nueva.
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | hecho |
 | 6 | Prueba de humo en local con navegador automatizado | hecho |
 | 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | hecho |
-| — | Revisión de la rama completa y correcciones | pendiente |
+| — | Revisión de la rama completa y correcciones | hecho |
 
 ## Verificado
 
@@ -164,6 +164,43 @@ cualquier migración nueva.
   `informe-ens.md` (§8 nuevo sobre sesión, cookies, CSRF, cabeceras y las dos cadenas, y los ajustes de
   §0, §2.1 y §7). `memoria-bd.md` no cambia: no hay ninguna migración.
 
+- Revisión de la rama completa (agente general con las instrucciones del code-reviewer, que no carga
+  en esta sesión), 10 hallazgos, ninguno de seguridad grave. Corregidos:
+  1. `chat.js`: el mensaje propio movía el punto de la consulta y se podía saltar uno del otro que
+     llegara justo antes. Ahora solo lo mueve la consulta, y los mensajes se insertan por id. Comprobado
+     en la prueba de humo con el caso del cruce, que falla con el código anterior.
+  2. Los errores fuera de un controller del panel (ruta inexistente, GET a una acción POST, subida
+     demasiado grande) salían como un 401 vacío de la cadena de la API, porque el reenvío a `/error` no
+     empieza por `/gestion`. La cadena del panel atiende ahora ese reenvío (`esDelPanel`) y
+     `GestionErrorViewResolver` pinta la página de error del panel (404, 405, 413...).
+  3. Una foto de más de 5 MB acababa en ese mismo 401; ahora es un 413 con una página que lo dice.
+  4. Dos Javadoc desplazados por los métodos nuevos, recolocados.
+  7. El filtro de vigencia se salta `/gestion/recursos/**`: ni consulta a la base de datos ni cuenta
+     como actividad.
+  8. El texto de búsqueda de usuarios, como mucho 150 caracteres (400 si pasa).
+  9. El orden de los mensajes iniciales del chat pasa a `ChatService.ultimosMensajes`.
+  - Pruebas nuevas: `GestionCadenasTest` (errores y foto grande, contra el servidor real),
+    `GestionProtectoraTest.chatEnOrden`, y comprobaciones nuevas en `GestionSeguridadTest` y
+    `GestionAdminTest`. 6 de 6 mutantes muertos, más el de `chat.js` en la prueba de humo.
+
+## Decisiones a revisar
+
+- La confirmación de las acciones es un `confirm()` de `gestion.js`, sin página intermedia.
+- La foto se valida con el mismo DTO que la API poniendo una ruta provisional en `fotoUrl` mientras
+  se valida (el revisor lo señala como frágil: si el DTO llegara a exigir un nombre real de foto,
+  el alta fallaría; hoy solo exige que no esté vacía y su longitud).
+- La sesión caduca por inactividad de la persona, no de la pestaña: las consultas del chat no cuentan.
+
+## Riesgos residuales (sin corregir, aceptados)
+
+- Cada visita anónima a la página de login crea una sesión para guardar el token CSRF, y dura 30
+  minutos; muchas visitas sin cookie ocupan memoria. El límite de intentos solo cuenta los POST.
+- Un POST anónimo multipart a una ruta del panel hace que Tomcat lea hasta 10 MB antes de que el
+  CSRF lo rechace.
+- Una sesión abierta justo en el segundo anterior a un cambio de contraseña sigue valiendo: es la
+  tolerancia de un segundo de los JWT, que el panel hereda (`UsuarioPrincipal`).
+- Las sesiones viven en memoria: un reinicio o un despliegue las cierra todas.
+
 ## Pendiente
 
-- La revisión de la rama completa.
+- Nada del encargo: merge y push, a la espera de la aprobación del usuario.

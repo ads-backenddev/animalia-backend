@@ -144,6 +144,11 @@ class GestionAdminTest extends GestionPruebaBase {
                 .andExpect(content().string(containsString(ciudadano.getEmail())));
         mvc.perform(get(USUARIOS).session(sesion).param("texto", sufijo).param("activo", "false"))
                 .andExpect(content().string(not(containsString(ciudadano.getEmail()))));
+        // Un texto más largo que cualquier email no puede coincidir: 400 con la página del panel.
+        mvc.perform(get(USUARIOS).session(sesion).param("texto", "x".repeat(151)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("no puede superar los 150 caracteres")));
+        mvc.perform(get(USUARIOS).session(sesion).param("texto", "x".repeat(150))).andExpect(status().isOk());
         // Un comodín de LIKE es un carácter más, no "cualquier cosa".
         mvc.perform(get(USUARIOS).session(sesion).param("texto", "%" + sufijo))
                 .andExpect(content().string(not(containsString(ciudadano.getEmail()))));

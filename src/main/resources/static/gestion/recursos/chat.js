@@ -63,8 +63,19 @@
         });
     }
 
-    function pintar(mensaje) {
+    /**
+     * Pinta un mensaje en su sitio por id y devuelve si es del otro.
+     *
+     * Solo lo que llega de la consulta mueve `ultimo`, el punto desde el que se
+     * pide lo siguiente. El mensaje propio recién enviado no: si el otro
+     * escribió justo antes, el suyo tiene un id menor, y avanzar con el propio
+     * lo saltaría para siempre. Por eso también se inserta por id y no al final.
+     */
+    function pintar(mensaje, desdeLaConsulta) {
         var id = String(mensaje.id);
+        if (desdeLaConsulta) {
+            ultimo = Math.max(ultimo, mensaje.id);
+        }
         if (pintados[id]) {
             return false;
         }
@@ -80,8 +91,10 @@
         cuando.textContent = hora(mensaje.createdAt);
         li.appendChild(texto);
         li.appendChild(cuando);
-        lista.appendChild(li);
-        ultimo = Math.max(ultimo, mensaje.id);
+        var siguiente = Array.prototype.find.call(lista.children, function (otro) {
+            return Number(otro.getAttribute('data-id')) > mensaje.id;
+        });
+        lista.insertBefore(li, siguiente || null);
         return String(mensaje.emisor.id) !== yo;
     }
 
@@ -122,7 +135,7 @@
                 return respuesta.json().then(function (mensajes) {
                     var hayAjenos = false;
                     mensajes.forEach(function (mensaje) {
-                        hayAjenos = pintar(mensaje) || hayAjenos;
+                        hayAjenos = pintar(mensaje, true) || hayAjenos;
                     });
                     if (mensajes.length) {
                         abajo();
@@ -157,7 +170,7 @@
                 throw new Error(String(respuesta.status));
             }
             return respuesta.json().then(function (mensaje) {
-                pintar(mensaje);
+                pintar(mensaje, false);
                 abajo();
                 campo.value = '';
                 mostrarError('');

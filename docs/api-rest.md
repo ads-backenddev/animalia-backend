@@ -3161,6 +3161,10 @@ Fuera de alcance por ahora: el resumen con estadísticas y la vista de valoracio
   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
   `Cache-Control: no-store`. Sin recursos externos ni scripts o estilos en línea.
 - **Auditoría** (C2): `LOGIN_PANEL`, `LOGOUT_PANEL` y `EXPULSION_PANEL`, con el resultado.
+- **Errores**: todo error bajo `/gestion` sale con la página del panel y sus cabeceras, también los que
+  no lanza un controller (ruta inexistente `404`, acción POST abierta por GET `405`, foto por encima de
+  5 MB `413`): el reenvío a `/error` lo atiende la cadena del panel (`GestionSecurityConfig.esDelPanel`)
+  y lo pinta `GestionErrorViewResolver`. El JSON del panel conserva los errores JSON de la API.
 
 ### El chat
 

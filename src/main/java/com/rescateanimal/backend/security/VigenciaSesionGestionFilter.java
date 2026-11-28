@@ -75,6 +75,20 @@ public class VigenciaSesionGestionFilter extends OncePerRequestFilter {
         this.prefijoApi = prefijoApi;
     }
 
+    /**
+     * Los recursos estáticos (/gestion/recursos/**: CSS, JS, icono) no pasan:
+     * se sirven sin sesión, no son actividad de la persona —los pide el
+     * navegador al pintar cualquier página— y comprobarlos costaría una
+     * consulta a la base de datos por archivo.
+     */
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        return request.getRequestURI().startsWith(RECURSOS);
+    }
+
+    /** Donde viven el CSS, el JS y el icono del panel. */
+    static final String RECURSOS = "/gestion/recursos/";
+
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
                                     @NonNull HttpServletResponse response,

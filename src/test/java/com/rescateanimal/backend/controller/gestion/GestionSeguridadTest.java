@@ -275,6 +275,11 @@ class GestionSeguridadTest extends GestionPruebaBase {
         mvc.perform(get("/gestion").session(sesion)).andExpect(redirectedUrl(INICIO_ADMIN));
         assertThat((Instant) sesion.getAttribute(VigenciaSesionGestionFilter.ULTIMA_ACTIVIDAD)).isAfter(hace29);
 
+        // Los recursos estáticos que pide el navegador al pintar una página tampoco cuentan.
+        sesion.setAttribute(VigenciaSesionGestionFilter.ULTIMA_ACTIVIDAD, hace29);
+        mvc.perform(get("/gestion/recursos/gestion.css").session(sesion)).andExpect(status().isOk());
+        assertThat(sesion.getAttribute(VigenciaSesionGestionFilter.ULTIMA_ACTIVIDAD)).isEqualTo(hace29);
+
         // Hace 31 minutos: fuera.
         sesion.setAttribute(VigenciaSesionGestionFilter.ULTIMA_ACTIVIDAD, Instant.now().minus(Duration.ofMinutes(31)));
         mvc.perform(get("/gestion").session(sesion))

@@ -126,6 +126,56 @@ class GestionCadenasTest extends GestionPruebaBase {
     // ----------------------------------------------------------- Pruebas
 
     @Test
+    @DisplayName("Con sesión, una ruta inexistente o un GET a una acción POST dan la página de error del panel, no un 401")
+    void erroresFueraDeUnControllerConPaginaDelPanel() throws Exception {
+        crearProtectora("activa", EstadoProtectora.ACTIVA);
+        String cookie = entrarEnElPanel(emailDe("activa"), new java.util.ArrayList<>());
+
+        HttpResponse<String> noExiste = http.send(HttpRequest.newBuilder(uri("/gestion/protectora/no-existe"))
+                .header("Cookie", cookie).header("Accept", "text/html").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(noExiste.statusCode()).isEqualTo(404);
+        assertThat(noExiste.body()).contains("No encontrado").contains("Cerrar sesión");
+        assertThat(noExiste.headers().firstValue("Content-Security-Policy").orElse("")).contains("default-src 'self'");
+
+        HttpResponse<String> soloPost = http.send(HttpRequest.newBuilder(uri("/gestion/protectora/animales/1/retirar"))
+                .header("Cookie", cookie).header("Accept", "text/html").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(soloPost.statusCode()).isEqualTo(405);
+        assertThat(soloPost.body()).contains("gestion.css");
+    }
+
+    @Test
+    @DisplayName("Una foto de más de 5 MB en el alta da una página que lo dice, no un acceso denegado ni JSON")
+    void fotoDemasiadoGrande() throws Exception {
+        crearProtectora("activa", EstadoProtectora.ACTIVA);
+        String cookie = entrarEnElPanel(emailDe("activa"), new java.util.ArrayList<>());
+        HttpResponse<String> formulario = get("/gestion/protectora/animales/nuevo", "Cookie", cookie);
+        Matcher token = CSRF.matcher(formulario.body());
+        assertThat(token.find()).isTrue();
+
+        String limite = "----humo" + sufijo;
+        java.io.ByteArrayOutputStream cuerpo = new java.io.ByteArrayOutputStream();
+        String[][] campos = {{"_csrf", token.group(1)}, {"nombre", "Grande"}, {"especie", "Perro"},
+                {"tamanyo", "MEDIANO"}, {"descripcion", "x"}, {"zonaGeografica", "Valencia"}};
+        for (String[] campo : campos) {
+            cuerpo.write(("--" + limite + "\r\nContent-Disposition: form-data; name=\"" + campo[0] + "\"\r\n\r\n"
+                    + campo[1] + "\r\n").getBytes(StandardCharsets.UTF_8));
+        }
+        cuerpo.write(("--" + limite + "\r\nContent-Disposition: form-data; name=\"foto\"; filename=\"grande.png\"\r\n"
+                + "Content-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        cuerpo.write(new byte[6 * 1024 * 1024]);
+        cuerpo.write(("\r\n--" + limite + "--\r\n").getBytes(StandardCharsets.UTF_8));
+
+        HttpResponse<String> alta = http.send(HttpRequest.newBuilder(uri("/gestion/protectora/animales"))
+                        .header("Cookie", cookie).header("Accept", "text/html")
+                        .header("Content-Type", "multipart/form-data; boundary=" + limite)
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(cuerpo.toByteArray())).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(alta.statusCode()).isEqualTo(413);
+        assertThat(alta.body()).contains("5 MB").contains("gestion.css").doesNotContain("\"codigo\"");
+    }
+
+    @Test
     @DisplayName("La cookie del panel sale HttpOnly, SameSite=Lax y con ruta /gestion, y cambia al entrar")
     void atributosDeLaCookie() throws Exception {
         crearUsuario("admin", Rol.ADMIN);

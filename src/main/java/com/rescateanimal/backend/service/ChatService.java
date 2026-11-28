@@ -29,6 +29,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -325,6 +327,35 @@ public class ChatService {
         return PaginaResponse.de(pagina, ChatService::aMensajeResponse);
     }
 
+    /**
+     * Los mensajes posteriores a `desdeId`, del más antiguo al más nuevo y como
+     * mucho MAXIMO_MENSAJES_POR_PAGINA: lo que pide cada 5 s la página del chat
+     * del panel web, que no abre WebSocket. Solo para los participantes, como el
+     * histórico.
+     */
+    @Transactional(readOnly = true)
+    public List<MensajeResponse> mensajesPosteriores(Long chatId, Long usuarioId, long desdeId) {
+        exigirParticipante(chatId, usuarioId);
+        return mensajeRepository.buscarPosteriores(chatId, Math.max(0, desdeId),
+                        PageRequest.of(0, MAXIMO_MENSAJES_POR_PAGINA)).stream()
+                .map(ChatService::aMensajeResponse)
+                .toList();
+    }
+
+    /**
+     * Los `cuantos` mensajes más recientes de un chat, del más antiguo al más
+     * nuevo: lo que pinta la página del chat del panel web al abrirse, antes de
+     * que la consulta periódica traiga los siguientes. Es el histórico (página
+     * cero, del más reciente hacia atrás) puesto en el orden de lectura.
+     */
+    @Transactional(readOnly = true)
+    public List<MensajeResponse> ultimosMensajes(Long chatId, Long usuarioId, int cuantos) {
+        List<MensajeResponse> mensajes = new ArrayList<>(
+                historico(chatId, usuarioId, PageRequest.of(0, cuantos)).getContent());
+        Collections.reverse(mensajes);
+        return mensajes;
+    }
+
     // ---------------------------------------------------------------------
     // Apoyo
     // ---------------------------------------------------------------------
@@ -342,21 +373,6 @@ public class ChatService {
      * devolvería la fila equivocada, porque el mismo número existe como
      * avistamiento y como animal.
      */
-    /**
-     * Los mensajes posteriores a `desdeId`, del más antiguo al más nuevo y como
-     * mucho MAXIMO_MENSAJES_POR_PAGINA: lo que pide cada 5 s la página del chat
-     * del panel web, que no abre WebSocket. Solo para los participantes, como el
-     * histórico.
-     */
-    @Transactional(readOnly = true)
-    public List<MensajeResponse> mensajesPosteriores(Long chatId, Long usuarioId, long desdeId) {
-        exigirParticipante(chatId, usuarioId);
-        return mensajeRepository.buscarPosteriores(chatId, Math.max(0, desdeId),
-                        PageRequest.of(0, MAXIMO_MENSAJES_POR_PAGINA)).stream()
-                .map(ChatService::aMensajeResponse)
-                .toList();
-    }
-
     private Participantes resolver(Chat chat) {
         MatchRegistro match = chat.getMatch();
 

@@ -30,7 +30,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -184,10 +183,7 @@ public class GestionProtectoraController {
     @GetMapping("/chats/{id}")
     public String chat(@PathVariable Long id, @AuthenticationPrincipal UsuarioPrincipal usuario, Model modelo) {
         modelo.addAttribute("chat", chatService.detalle(id, usuario.getId()));
-        // El histórico llega del más reciente al más antiguo; en pantalla, al revés.
-        List<MensajeResponse> mensajes = new ArrayList<>(chatService.historico(id, usuario.getId(),
-                PageRequest.of(0, MENSAJES_INICIALES)).getContent());
-        java.util.Collections.reverse(mensajes);
+        List<MensajeResponse> mensajes = chatService.ultimosMensajes(id, usuario.getId(), MENSAJES_INICIALES);
         modelo.addAttribute("mensajes", mensajes);
         modelo.addAttribute("ultimoId", mensajes.isEmpty() ? 0 : mensajes.get(mensajes.size() - 1).getId());
         modelo.addAttribute("yo", usuario.getId());

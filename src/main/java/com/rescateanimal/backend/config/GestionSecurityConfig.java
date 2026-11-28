@@ -11,6 +11,8 @@ import com.rescateanimal.backend.service.AuditoriaService.Resultado;
 import com.rescateanimal.backend.service.AuthService;
 import com.rescateanimal.backend.service.ControlIntentosService;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -98,7 +100,7 @@ public class GestionSecurityConfig {
             @Value("${app.auth.ventana-intentos-minutos}") int ventanaMinutos) throws Exception {
 
         http
-                .securityMatcher(RAIZ + "/**")
+                .securityMatcher(GestionSecurityConfig::esDelPanel)
                 // Solo este proveedor, y solo en esta cadena.
                 .authenticationManager(new ProviderManager(new GestionAuthenticationProvider(authService)))
 
@@ -162,6 +164,31 @@ public class GestionSecurityConfig {
                         AuthorizationFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * Qué peticiones atiende esta cadena: las de /gestion y /gestion/**, y
+     * también el reenvío de ERROR de una de ellas.
+     *
+     * LO SEGUNDO NO ES UN DETALLE. Cuando Spring responde con sendError —una
+     * ruta del panel que no existe, un GET a una acción POST, una subida por
+     * encima del límite—, Tomcat reenvía a /error, que no empieza por /gestion.
+     * Con un matcher de ruta lo atendía la cadena de la API, que no lee la
+     * sesión y respondía 401 sin cuerpo a quien tenía la sesión abierta. Mirando
+     * la ruta original del error, ese reenvío pasa por aquí, con la sesión y las
+     * cabeceras del panel, y GestionErrorViewResolver pinta la página de error.
+     */
+    static boolean esDelPanel(HttpServletRequest request) {
+        if (request.getDispatcherType() == DispatcherType.ERROR) {
+            return request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI) instanceof String original
+                    && esRutaDelPanel(original);
+        }
+        return esRutaDelPanel(request.getRequestURI());
+    }
+
+    /** /gestion o algo debajo; no /gestionar ni nada que solo empiece igual. */
+    public static boolean esRutaDelPanel(String ruta) {
+        return ruta.equals(RAIZ) || ruta.startsWith(RAIZ + "/");
     }
 
     /** La página de inicio de cada rol con panel. */
