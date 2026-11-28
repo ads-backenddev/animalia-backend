@@ -7,6 +7,8 @@ ruta, body y respuesta (ver la skill `nuevo-endpoint`).
 - **Base URL:** `/api`
 - **Formato:** JSON (`Content-Type: application/json; charset=UTF-8`)
 - **Transporte:** HTTPS en todas las peticiones (RNF-04)
+- **Fuera de la API:** el panel web de gestión de protectoras y administradores vive en
+  `/gestion/**`, con sesión y cookie en vez de token, y no forma parte de este contrato salvo en §24.
 
 ---
 
@@ -3095,11 +3097,86 @@ uso y la cuenta pendiente hasta confirmarlo.
 
 ### Panel web de administración
 
-**Planificado, no construido.** El stack del proyecto preveía un panel web con Thymeleaf y Bootstrap 5
-para protectoras y administradores; no tiene ni una plantilla. Lo que sí existe son sus endpoints REST,
-`/api/protectoras/panel` (§9) y `/api/admin` (§11), que el panel —o la app— consumirán.
+**Construido después de este bloque: ver §24.** Cuando se cerró el backend estaba planificado y sin
+plantillas, y la dependencia `spring-boot-starter-thymeleaf` se había quitado del `pom.xml` porque nada
+la usaba (el correo de recuperación compone su HTML con un bloque de texto y escapa el nombre con
+`HtmlUtils`, *Correo*, arriba). Volvió con el panel. Bootstrap no: el panel no carga nada externo.
 
-**La dependencia `spring-boot-starter-thymeleaf` se quitó del `pom.xml`**, porque nada la usaba: no
-había ni una plantilla, y el correo de recuperación tampoco la necesita, porque compone su HTML con un
-bloque de texto y escapa el nombre del usuario con `HtmlUtils` de Spring (*Correo*, arriba). Volverá,
-con su justificación, el día que se construya el panel.
+## 24. Panel web de gestión (`/gestion/**`)
+
+**Construido.** Páginas HTML renderizadas en el servidor con Thymeleaf, dentro de este mismo backend,
+para **protectoras ACTIVAS** y **administradores**. No es parte de la API REST: no lo consume la app, no
+devuelve el JSON de este contrato salvo en su propia consulta del chat, y sus rutas no empiezan por
+`/api`. Se documenta aquí porque comparte servicios, reglas y base de datos con la API.
+
+El panel **llama directamente a los servicios** (`ProtectoraPanelService`, `AnimalAdopcionService`,
+`FotoService`, `ChatService`, `MensajeService`, `AdminService`), nunca a la API por HTTP, y no duplica ni
+una regla de negocio ni de permisos: lo que la API rechaza, el panel lo rechaza por el mismo sitio y con
+el mismo mensaje.
+
+### Rutas
+
+| Ruta | Quién | Qué |
+|------|-------|-----|
+| `GET /gestion/login` | cualquiera | Formulario de login (mismo email y contraseña que la app) |
+| `POST /gestion/login` | cualquiera | Lo atiende Spring Security; con CSRF |
+| `POST /gestion/logout` | con sesión | Cierra la sesión; con CSRF |
+| `GET /gestion` | con sesión | Al inicio de cada rol |
+| `GET /gestion/protectora/animales` | protectora | Sus animales en cualquier estado, paginado |
+| `GET /gestion/protectora/animales/nuevo`, `POST /gestion/protectora/animales` | protectora | Alta, con la foto en el mismo formulario (multipart) |
+| `GET /gestion/protectora/animales/{id}/editar`, `POST /gestion/protectora/animales/{id}` | protectora | Edición; la foto es opcional |
+| `POST /gestion/protectora/animales/{id}/retirar` | protectora | Retirada (definitiva), con confirmación |
+| `GET /gestion/protectora/interesados` | protectora | Los matches de adopción de sus animales |
+| `GET /gestion/protectora/chats`, `GET /gestion/protectora/chats/{id}` | protectora | Conversaciones y cada una |
+| `GET /gestion/api/chats/{id}/mensajes?desde={idMensaje}` | protectora | JSON: los mensajes posteriores, del más antiguo al más nuevo |
+| `POST /gestion/api/chats/{id}/mensajes` | protectora | JSON: enviar (`{"contenido": "..."}`), `201`; con CSRF |
+| `POST /gestion/api/chats/{id}/leidos` | protectora | JSON: marcar como leídos, `204`; con CSRF |
+| `GET /gestion/admin/protectoras` | admin | Pendientes de verificación |
+| `POST /gestion/admin/protectoras/{id}/aprobar`, `.../rechazar` | admin | Rechazar exige `motivo` |
+| `GET /gestion/admin/usuarios?texto=&rol=&activo=&pagina=` | admin | Búsqueda por nombre o email, rol y estado |
+| `POST /gestion/admin/usuarios/{id}/bloquear`, `.../desbloquear` | admin | Bloquear exige `motivo` |
+| `GET /gestion/admin/reportes`, `POST /gestion/admin/reportes/{id}/resolver` | admin | Cola de reportes |
+
+Fuera de alcance por ahora: el resumen con estadísticas y la vista de valoraciones (sus endpoints REST,
+§9, siguen existiendo).
+
+### Seguridad
+
+- **Una segunda cadena de Spring Security** (`GestionSecurityConfig`, `@Order(1)`, solo `/gestion/**`).
+  La de la API no cambia. La cookie del panel no abre ninguna ruta de `/api` y el token de la API no
+  abre ninguna página del panel (`GestionCadenasTest`).
+- **Login**: las comprobaciones del de la API (`AuthService`: contraseña, 72 bytes, cuenta bloqueada,
+  protectora sin verificar) más el rol: un ciudadano con la contraseña buena recibe
+  `SIN_ACCESO_AL_PANEL`. El **límite de intentos es el mismo y comparte el contador** con
+  `POST /api/auth/login`: por cuenta y por dirección de origen, con `app.auth.*`.
+- **Sesión**: cookie `RA_GESTION`, `HttpOnly`, `SameSite=Lax`, `Secure` en prod, ruta `/gestion`, solo
+  por cookie. Nuevo identificador al entrar. **30 minutos de inactividad**; las consultas automáticas
+  del chat no cuentan como actividad (cabecera `X-Peticion-Automatica`).
+- **Expulsión**: en cada petición se vuelve a mirar la cuenta. Bloqueada, protectora rechazada o
+  pendiente, rol distinto o contraseña cambiada desde el login: la sesión se invalida y se vuelve al
+  login con el motivo (o `401` en `/gestion/api/**`).
+- **CSRF** en todos los formularios y en los POST del chat (token en la cabecera `X-CSRF-TOKEN`).
+- **Cabeceras** en todas las páginas: `Content-Security-Policy` solo `'self'` (con
+  `frame-ancestors 'none'`, `form-action 'self'`, `base-uri 'none'` y `object-src 'none'`),
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
+  `Cache-Control: no-store`. Sin recursos externos ni scripts o estilos en línea.
+- **Auditoría** (C2): `LOGIN_PANEL`, `LOGOUT_PANEL` y `EXPULSION_PANEL`, con el resultado.
+
+### El chat
+
+La página del chat no abre WebSocket: consulta cada 5 s los mensajes posteriores al último que tiene.
+Enviar usa `MensajeService.enviar`, el mismo método que `POST /api/chats/{id}/mensajes` y que STOMP: el
+mensaje se publica en `/topic/chat/{id}` (§13) y el ciudadano lo recibe en la app en tiempo real.
+
+### Fotos
+
+El alta sube la foto con `FotoService.subir` (cupo diario, formato real, recodificación sin EXIF) y
+publica el animal con su ruta relativa `/fotos/<nombre>`, en una sola transacción: si la publicación
+falla, la foto se deshace con ella. El panel pinta las rutas tal cual, porque se sirve desde el mismo
+origen.
+
+### Recursos
+
+El CSS, el JS (`gestion.js`, con la confirmación de las acciones, y `chat.js`) y el icono viven en
+`/gestion/recursos/**` y se sirven sin sesión. Ningún recurso es externo. El icono propio evita que el
+navegador pida `/favicon.ico`, que no es del panel y la cadena de la API respondería con `401`.

@@ -100,7 +100,7 @@ cualquier migración nueva.
 | 3 | Administrador: protectoras, usuarios, reportes | hecho |
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | hecho |
 | 6 | Prueba de humo en local con navegador automatizado | hecho |
-| 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | pendiente |
+| 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | hecho |
 | — | Revisión de la rama completa y correcciones | pendiente |
 
 ## Verificado
@@ -159,7 +159,11 @@ cualquier migración nueva.
   - Todo lo creado se borró (filas y el archivo de la foto).
   - Lo que encontró: el navegador pedía `/favicon.ico`, que es de la API y responde 401. El panel tiene
     ahora su icono (`icono.svg`), con su comprobación en `GestionSeguridadTest` (mutante muerto).
+- Punto 7: README (stack y estado), CLAUDE.md (el panel construido y sus reglas), contrato (nota en la
+  cabecera, §23 remite a §24, y §24 nuevo con rutas, seguridad, chat, fotos y recursos) e
+  `informe-ens.md` (§8 nuevo sobre sesión, cookies, CSRF, cabeceras y las dos cadenas, y los ajustes de
+  §0, §2.1 y §7). `memoria-bd.md` no cambia: no hay ninguna migración.
 
 ## Pendiente
 
-- Punto 7 y la revisión.
+- La revisión de la rama completa.

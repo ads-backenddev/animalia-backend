@@ -17,10 +17,10 @@ adopción, con filtros por especie, tamaño y zona, y reciben valoraciones de lo
 | Framework | Spring Boot 4.0.7 (Maven) |
 | Base de datos | PostgreSQL 16 + PostGIS 3.4 |
 | Geolocalización | Hibernate Spatial + JTS (`org.locationtech.jts.geom.Point`) |
-| Seguridad | Spring Security + JWT (stateless), contraseñas con BCrypt |
+| Seguridad | Spring Security con dos cadenas: JWT stateless para la API y sesión con cookie y CSRF para el panel web; contraseñas con BCrypt |
 | Tiempo real | WebSockets con STOMP (mapa, chat, notificaciones) |
 | Correo | SMTP (Mailpit) fuera de producción; API HTTP de Resend en producción (`docs/api-rest.md` §23) |
-| Panel web de administración | Thymeleaf + Bootstrap 5: **planificado, no construido**. Hoy los paneles de protectora y de administración son endpoints REST (`/api/protectoras/panel`, `/api/admin`). Thymeleaf no está en el `pom.xml`: nada lo usaba, tampoco el correo (§23) |
+| Panel web de gestión | Thymeleaf renderizado en el servidor, con sesión y cookie, en `/gestion/**` (aparte de la API): protectoras ACTIVAS y administradores. CSS y JS propios, sin CDN (`docs/api-rest.md` §24) |
 | Infraestructura | Docker + Docker Compose |
 
 ## Arquitectura
@@ -326,5 +326,5 @@ avistamientos.
 | Reportes y administración (RF-11, RF-26) | Terminado |
 | Subida de fotos: almacenamiento propio, borrado en la baja y al moderar una alerta o un avistamiento, limpieza diaria y cupo (§21, §22, §23) | Terminado |
 | Correo independiente del proveedor —Resend en producción—, registro de auditoría de la autenticación e imagen Docker con el perfil `prod` (§17, §23) | Terminado |
-| Panel web de administración con Thymeleaf | **Planificado, no construido**: sus endpoints REST sí existen (§9, §11, §23) |
+| Panel web de gestión (`/gestion/**`): animales con foto, interesados y chat de la protectora; protectoras pendientes, usuarios y reportes del administrador (§24) | Terminado, **salvo el resumen con estadísticas y la vista de valoraciones**, fuera de alcance por ahora |
 | Notificaciones (RF-05): creadas tras el commit, listado y marcado como leídas (`GET /api/notificaciones`, `PATCH /{id}/leida`) | Terminado **salvo la entrega en vivo y la *push***, que se diseñará con la app Android delante (§12, §20) |
