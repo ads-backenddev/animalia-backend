@@ -15,6 +15,8 @@
     <meta name="csrf-token" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="csrf-cabecera" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title th:text="${titulo} + ' · Animalia · Gestión'">Animalia · Gestión</title>
+    <!-- Icono propio: sin él, el navegador pide /favicon.ico, que es de la API y responde 401. -->
+    <link rel="icon" type="image/svg+xml" th:href="@{/gestion/recursos/icono.svg}">
     <link rel="stylesheet" th:href="@{/gestion/recursos/gestion.css}">
     <script th:src="@{/gestion/recursos/gestion.js}" defer></script>
 </head>

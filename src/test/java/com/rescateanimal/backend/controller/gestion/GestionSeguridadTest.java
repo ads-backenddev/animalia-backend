@@ -61,7 +61,13 @@ class GestionSeguridadTest extends GestionPruebaBase {
         mvc.perform(get(LOGIN))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"_csrf\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"email\"")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"email\"")))
+                // Con icono propio el navegador no pide /favicon.ico, que es de la API (401).
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/gestion/recursos/icono.svg\">")));
+        mvc.perform(get("/gestion/recursos/icono.svg"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("image/svg+xml")));
     }
 
     @Test

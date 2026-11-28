@@ -99,7 +99,7 @@ cualquier migración nueva.
 | 2 | Protectora: animales, interesados, chat con consulta periódica | hecho |
 | 3 | Administrador: protectoras, usuarios, reportes | hecho |
 | 5 | Pruebas transversales (cadenas, STOMP, cabeceras) | hecho |
-| 6 | Prueba de humo en local con navegador automatizado | pendiente |
+| 6 | Prueba de humo en local con navegador automatizado | hecho |
 | 7 | Documentación: README, CLAUDE.md, contrato, informe ENS | pendiente |
 | — | Revisión de la rama completa y correcciones | pendiente |
 
@@ -145,7 +145,21 @@ cualquier migración nueva.
     enviado desde el panel llega por STOMP a `/topic/chat/{id}` a un ciudadano suscrito.
   - 5 de 5 mutantes muertos: el filtro JWT en la cadena del panel, la API con sesión, la difusión STOMP
     quitada y la cookie sin HttpOnly o con SameSite=None.
+- Punto 6, prueba de humo con Edge sin ventana (DevTools), contra el jar de la rama en el 8091 y la
+  base local de desarrollo, sin imprimir emails, contraseñas, tokens ni cookies: TODO BIEN.
+  - Una protectora se registra por la API (y la API aún no la deja entrar); el administrador la aprueba
+    en el panel, con la confirmación de `gestion.js`.
+  - La protectora da de alta un animal con foto (multipart con CSRF): sale en el listado con la ruta
+    relativa `/fotos/<nombre>`, la imagen carga, y está en el catálogo de `GET /api/adopcion`.
+  - Un ciudadano hace match por la API; la protectora lo ve en Interesados, abre el chat y le escribe;
+    el mensaje está en el historial del ciudadano (`GET /api/chats/{id}/mensajes`), y la respuesta del
+    ciudadano por la API aparece sola en el panel en menos de 5 s.
+  - Sin errores de JavaScript ni de la CSP en la consola, y el log de la aplicación sin ningún email,
+    contraseña, token ni cookie; la auditoría registra `LOGIN_PANEL` y `LOGOUT_PANEL`.
+  - Todo lo creado se borró (filas y el archivo de la foto).
+  - Lo que encontró: el navegador pedía `/favicon.ico`, que es de la API y responde 401. El panel tiene
+    ahora su icono (`icono.svg`), con su comprobación en `GestionSeguridadTest` (mutante muerto).
 
 ## Pendiente
 
-- Puntos 6 y 7 y la revisión.
+- Punto 7 y la revisión.
