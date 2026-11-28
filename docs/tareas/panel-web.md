@@ -183,12 +183,16 @@ cualquier migración nueva.
     `GestionProtectoraTest.chatEnOrden`, y comprobaciones nuevas en `GestionSeguridadTest` y
     `GestionAdminTest`. 6 de 6 mutantes muertos, más el de `chat.js` en la prueba de humo.
 
+- Después de la revisión, a petición del usuario: la ruta provisional en `fotoUrl` desaparece.
+  `GestionAnimalesService` sube primero la foto, pone su ruta real en el DTO y lo valida después
+  (`AnimalNoValidoException`); si la validación falla, la transacción se deshace y la foto se borra
+  (fila, archivo y cupo). Pruebas: campos no válidos con foto válida, en el alta y en la edición, y
+  con una foto que no es imagen, el error es el de la foto. 4 de 4 mutantes muertos, entre ellos el
+  controller con la ruta provisional de antes.
+
 ## Decisiones a revisar
 
 - La confirmación de las acciones es un `confirm()` de `gestion.js`, sin página intermedia.
-- La foto se valida con el mismo DTO que la API poniendo una ruta provisional en `fotoUrl` mientras
-  se valida (el revisor lo señala como frágil: si el DTO llegara a exigir un nombre real de foto,
-  el alta fallaría; hoy solo exige que no esté vacía y su longitud).
 - La sesión caduca por inactividad de la persona, no de la pestaña: las consultas del chat no cuentan.
 
 ## Riesgos residuales (sin corregir, aceptados)

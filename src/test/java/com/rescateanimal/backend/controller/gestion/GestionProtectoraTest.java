@@ -172,6 +172,79 @@ class GestionProtectoraTest extends GestionPruebaBase {
                 protectoraA.getUsuario().getId())).isZero();
     }
 
+    /** Los archivos que hay ahora en la carpeta de fotos de las pruebas. */
+    private static java.util.Set<String> archivosDeFotos() throws Exception {
+        java.nio.file.Path carpeta = java.nio.file.Path.of("target", "fotos-test");
+        if (!java.nio.file.Files.isDirectory(carpeta)) {
+            return java.util.Set.of();
+        }
+        try (var archivos = java.nio.file.Files.list(carpeta)) {
+            return archivos.map(a -> a.getFileName().toString()).collect(java.util.stream.Collectors.toSet());
+        }
+    }
+
+    private long fotosDe(Long usuarioId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM foto WHERE usuario_id = ?", Long.class, usuarioId);
+    }
+
+    private long cupoGastadoPor(Long usuarioId) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(contador), 0) FROM limite_foto_diario WHERE usuario_id = ?",
+                Long.class, usuarioId);
+    }
+
+    @Test
+    @DisplayName("La foto se sube primero: con campos no válidos y una foto que no es imagen, el error es el de la foto")
+    void laFotoSeSubeAntesDeValidar() throws Exception {
+        // Validando primero con una ruta provisional, esto daría «el nombre es
+        // obligatorio» sin haber mirado nunca la foto.
+        mvc.perform(multipart(ANIMALES).file(foto("no soy una imagen".getBytes())).session(sesionA).with(csrf())
+                        .param("nombre", " ").param("especie", "Gato").param("tamanyo", "PEQUENO")
+                        .param("descripcion", "Tranquila").param("zonaGeografica", "Valencia"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("La foto debe ser una imagen JPEG o PNG")));
+    }
+
+    @Test
+    @DisplayName("Alta con una foto válida y campos que no lo son: se valida con la ruta real y la foto se borra")
+    void altaInvalidaBorraLaFoto() throws Exception {
+        Long cuenta = protectoraA.getUsuario().getId();
+        java.util.Set<String> antes = archivosDeFotos();
+
+        mvc.perform(multipart(ANIMALES).file(foto(png())).session(sesionA).with(csrf())
+                        .param("nombre", " ").param("especie", "Gato").param("tamanyo", "PEQUENO")
+                        .param("descripcion", "x".repeat(2001)).param("zonaGeografica", "Valencia"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("el nombre es obligatorio")))
+                .andExpect(content().string(containsString("la descripción no puede superar los 2000 caracteres")))
+                .andExpect(content().string(not(containsString("la foto es obligatoria"))));
+
+        assertThat(fotosDe(cuenta)).as("la fila de la foto").isZero();
+        assertThat(cupoGastadoPor(cuenta)).as("la subida del cupo").isZero();
+        assertThat(archivosDeFotos()).as("el archivo de la foto").isEqualTo(antes);
+        assertThat(animalAdopcionRepository.findAll().stream()
+                .filter(a -> a.getProtectora().getId().equals(protectoraA.getId()))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Edición con una foto nueva y campos no válidos: la foto nueva se borra y el animal no cambia")
+    void edicionInvalidaBorraLaFotoNueva() throws Exception {
+        AnimalAdopcionResponse animal = animalDe(protectoraA, "Luna");
+        Long cuenta = protectoraA.getUsuario().getId();
+        java.util.Set<String> antes = archivosDeFotos();
+
+        mvc.perform(multipart(ANIMALES + "/" + animal.getId()).file(foto(png())).session(sesionA).with(csrf())
+                        .param("nombre", " ").param("especie", "Perro").param("tamanyo", "GRANDE")
+                        .param("descripcion", "Ya creció").param("zonaGeografica", "Alicante"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("el nombre es obligatorio")));
+
+        assertThat(fotosDe(cuenta)).as("solo la foto que ya tenía").isEqualTo(1);
+        assertThat(archivosDeFotos()).isEqualTo(antes);
+        AnimalAdopcion guardado = animalAdopcionRepository.findById(animal.getId()).orElseThrow();
+        assertThat(guardado.getNombre()).isEqualTo("Luna");
+        assertThat(guardado.getFotoUrl()).isEqualTo(animal.getFotoUrl());
+    }
+
     @Test
     @DisplayName("Edición sin foto nueva: cambian los datos y la foto se queda")
     void edicion() throws Exception {

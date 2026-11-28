@@ -3174,9 +3174,10 @@ mensaje se publica en `/topic/chat/{id}` (§13) y el ciudadano lo recibe en la a
 
 ### Fotos
 
-El alta sube la foto con `FotoService.subir` (cupo diario, formato real, recodificación sin EXIF) y
-publica el animal con su ruta relativa `/fotos/<nombre>`, en una sola transacción: si la publicación
-falla, la foto se deshace con ella. El panel pinta las rutas tal cual, porque se sirve desde el mismo
+El alta y la edición, en una sola transacción (`GestionAnimalesService`): primero se sube la foto con
+`FotoService.subir` (cupo diario, formato real, recodificación sin EXIF), después se pone su ruta real
+`/fotos/<nombre>` en el DTO de la API y se valida, y solo entonces se publica. Si la validación o la
+publicación fallan, la foto se deshace con la transacción: su fila, su archivo y la subida del cupo. El panel pinta las rutas tal cual, porque se sirve desde el mismo
 origen.
 
 ### Recursos

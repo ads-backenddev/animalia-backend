@@ -4,6 +4,7 @@ import com.rescateanimal.backend.dto.request.ActualizarAnimalRequest;
 import com.rescateanimal.backend.dto.request.CrearAnimalRequest;
 import com.rescateanimal.backend.dto.response.AnimalAdopcionResponse;
 import com.rescateanimal.backend.dto.response.MensajeResponse;
+import com.rescateanimal.backend.exception.AnimalNoValidoException;
 import com.rescateanimal.backend.exception.FotoNoValidaException;
 import com.rescateanimal.backend.exception.LimiteFotosAlcanzadoException;
 import com.rescateanimal.backend.model.enums.Tamanyo;
@@ -19,7 +20,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
-import org.springframework.validation.SmartValidator;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,18 +55,12 @@ public class GestionProtectoraController {
     static final int ANIMALES_POR_PAGINA = 20;
     /** Los mensajes que se pintan al abrir un chat; los nuevos los trae el JS. */
     static final int MENSAJES_INICIALES = 50;
-    /**
-     * Lo que se pone en fotoUrl mientras se valida el formulario con un archivo:
-     * la regla "la foto es obligatoria" del DTO tiene que ver que hay una. Nunca
-     * se guarda: GestionAnimalesService la sustituye por la ruta de la subida.
-     */
-    private static final String FOTO_POR_SUBIR = "/fotos/por-subir";
+    static final String VISTA_ANIMAL = "gestion/protectora/animal";
 
     private final ProtectoraPanelService protectoraPanelService;
     private final AnimalAdopcionService animalAdopcionService;
     private final GestionAnimalesService gestionAnimalesService;
     private final ChatService chatService;
-    private final SmartValidator validador;
 
     @ModelAttribute("tamanyos")
     public Tamanyo[] tamanyos() {
@@ -100,20 +94,19 @@ public class GestionProtectoraController {
                            @RequestParam(name = "foto", required = false) MultipartFile foto,
                            @AuthenticationPrincipal UsuarioPrincipal usuario,
                            Model modelo, RedirectAttributes siguiente) throws IOException {
-        byte[] archivo = bytesDe(foto);
-        animal.setFotoUrl(archivo == null ? null : FOTO_POR_SUBIR);
-        validador.validate(animal, errores);
         modelo.addAttribute("accion", "/gestion/protectora/animales");
+        // Solo los errores de conversión del formulario (un tamaño que no es del
+        // enum): ahí no se sube nada. Las validaciones del DTO las hace el
+        // service después de subir la foto, con su ruta real.
         if (errores.hasErrors()) {
-            return "gestion/protectora/animal";
+            return VISTA_ANIMAL;
         }
         try {
-            AnimalAdopcionResponse creado = gestionAnimalesService.publicar(animal, archivo, usuario.getId());
+            AnimalAdopcionResponse creado = gestionAnimalesService.publicar(animal, bytesDe(foto), usuario.getId());
             siguiente.addFlashAttribute("ok", "«" + creado.getNombre() + "» ya está en el catálogo.");
             return "redirect:/gestion/protectora/animales";
-        } catch (FotoNoValidaException | LimiteFotosAlcanzadoException e) {
-            errores.rejectValue("fotoUrl", "foto", e.getMessage());
-            return "gestion/protectora/animal";
+        } catch (AnimalNoValidoException | FotoNoValidaException | LimiteFotosAlcanzadoException e) {
+            return conErrores(e, errores);
         }
     }
 
@@ -135,24 +128,32 @@ public class GestionProtectoraController {
                              Model modelo, RedirectAttributes siguiente) throws IOException {
         // Primero la propiedad: a un animal ajeno no se le enseña ni el formulario.
         AnimalAdopcionResponse actual = animalAdopcionService.dePropietaria(id, usuario.getId());
-        byte[] archivo = bytesDe(foto);
-        // La foto que se valida es la que quedará: la nueva o la de siempre. La
-        // del formulario no cuenta; no hay ningún campo para ella.
-        animal.setFotoUrl(archivo == null ? actual.getFotoUrl() : FOTO_POR_SUBIR);
-        validador.validate(animal, errores);
         modelo.addAttribute("actual", actual);
         modelo.addAttribute("accion", "/gestion/protectora/animales/" + id);
         if (errores.hasErrors()) {
-            return "gestion/protectora/animal";
+            return VISTA_ANIMAL;
         }
         try {
-            gestionAnimalesService.actualizar(id, animal, archivo, usuario.getId());
+            gestionAnimalesService.actualizar(id, animal, bytesDe(foto), usuario.getId());
             siguiente.addFlashAttribute("ok", "Cambios guardados.");
             return "redirect:/gestion/protectora/animales";
-        } catch (FotoNoValidaException | LimiteFotosAlcanzadoException e) {
-            errores.rejectValue("fotoUrl", "foto", e.getMessage());
-            return "gestion/protectora/animal";
+        } catch (AnimalNoValidoException | FotoNoValidaException | LimiteFotosAlcanzadoException e) {
+            return conErrores(e, errores);
         }
+    }
+
+    /**
+     * Vuelve al formulario con los errores: los del DTO, cada uno en su campo,
+     * y los de la foto en el de la foto. La foto que se hubiera subido ya se
+     * ha deshecho con la transacción de GestionAnimalesService.
+     */
+    private static String conErrores(RuntimeException e, BindingResult errores) {
+        if (e instanceof AnimalNoValidoException invalido) {
+            invalido.getErrores().forEach((campo, motivo) -> errores.rejectValue(campo, "invalido", motivo));
+        } else {
+            errores.rejectValue("fotoUrl", "foto", e.getMessage());
+        }
+        return VISTA_ANIMAL;
     }
 
     /** RETIRADO es definitivo: la página lo pide confirmar antes de enviar. */
