@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Usuarios')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1>Usuarios</h1>
+    <div th:replace="~{gestion/fragmentos :: avisos}"></div>
+
+    <form class="filtros" method="get" th:action="@{/gestion/admin/usuarios}">
+        <div class="campo">
+            <label for="texto">Nombre o email</label>
+            <input id="texto" name="texto" type="search" maxlength="150" th:value="${texto}">
+        </div>
+        <div class="campo">
+            <label for="rol">Rol</label>
+            <select id="rol" name="rol">
+                <option value="">Todos</option>
+                <option th:each="r : ${roles}" th:value="${r}" th:text="${r}" th:selected="${r == rol}">ROL</option>
+            </select>
+        </div>
+        <div class="campo">
+            <label for="activo">Estado</label>
+            <select id="activo" name="activo">
+                <option value="">Todos</option>
+                <option value="true" th:selected="${activo == true}">Activos</option>
+                <option value="false" th:selected="${activo == false}">Bloqueados</option>
+            </select>
+        </div>
+        <button type="submit" class="boton">Buscar</button>
+    </form>
+
+    <div class="tarjeta">
+        <p th:if="${pagina.content.isEmpty()}" class="suave">Ningún usuario coincide con la búsqueda.</p>
+        <table th:unless="${pagina.content.isEmpty()}">
+            <thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Estado</th><th>Alta</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="u : ${pagina.content}">
+                <td th:text="${u.nombre}">Nombre</td>
+                <td th:text="${u.email}">email</td>
+                <td th:text="${u.rol}">CIUDADANO</td>
+                <td><span class="estado" th:text="${u.activo ? 'Activo' : 'Bloqueado'}">Activo</span></td>
+                <td th:text="${@fechas.de(u.createdAt)}">01/01/2026 10:00</td>
+                <td>
+                    <form th:if="${u.activo}" method="post" class="accion-con-motivo"
+                          th:action="@{/gestion/admin/usuarios/{id}/bloquear(id=${u.id})}"
+                          th:data-confirmar="|¿Bloquear a ${u.nombre}? No podrá entrar, y si es una protectora sus animales saldrán del catálogo.|">
+                        <input type="hidden" name="texto" th:value="${texto}">
+                        <input name="motivo" type="text" maxlength="500" required placeholder="Motivo del bloqueo"
+                               aria-label="Motivo del bloqueo">
+                        <button type="submit" class="boton-peligro">Bloquear</button>
+                    </form>
+                    <form th:unless="${u.activo}" method="post"
+                          th:action="@{/gestion/admin/usuarios/{id}/desbloquear(id=${u.id})}"
+                          th:data-confirmar="|¿Desbloquear a ${u.nombre}?|">
+                        <input type="hidden" name="texto" th:value="${texto}">
+                        <button type="submit" class="boton-secundario">Desbloquear</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+        <div class="paginacion" th:if="${pagina.totalPages > 1}">
+            <a th:if="${pagina.page > 0}"
+               th:href="@{/gestion/admin/usuarios(texto=${texto},rol=${rol},activo=${activo},pagina=${pagina.page - 1})}">Anterior</a>
+            <span th:text="|Página ${pagina.page + 1} de ${pagina.totalPages}|">Página 1 de 2</span>
+            <a th:unless="${pagina.last}"
+               th:href="@{/gestion/admin/usuarios(texto=${texto},rol=${rol},activo=${activo},pagina=${pagina.page + 1})}">Siguiente</a>
+        </div>
+    </div>
+</main>
+</body>
+</html>

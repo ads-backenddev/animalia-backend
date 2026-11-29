@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<!--
+    Piezas comunes de las páginas del panel de gestión.
+
+    Sin estilos ni scripts en línea: la política de seguridad del panel solo
+    admite los archivos propios de /gestion/recursos/. El token CSRF va en dos
+    meta para el JS que hace peticiones fetch (el chat); los formularios lo
+    llevan solos, porque th:action añade el campo oculto.
+-->
+<head th:fragment="cabeza(titulo)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="csrf-cabecera" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <title th:text="${titulo} + ' · Animalia · Gestión'">Animalia · Gestión</title>
+    <!-- Icono propio: sin él, el navegador pide /favicon.ico, que es de la API y responde 401. -->
+    <link rel="icon" type="image/svg+xml" th:href="@{/gestion/recursos/icono.svg}">
+    <link rel="stylesheet" th:href="@{/gestion/recursos/gestion.css}">
+    <script th:src="@{/gestion/recursos/gestion.js}" defer></script>
+</head>
+<body>
+
+<header th:fragment="barra" class="barra">
+    <span class="marca">Animalia · Gestión</span>
+    <nav th:if="${rolPanel == 'PROTECTORA'}" aria-label="Secciones">
+        <a th:href="@{/gestion/protectora/animales}">Animales</a>
+        <a th:href="@{/gestion/protectora/interesados}">Interesados</a>
+        <a th:href="@{/gestion/protectora/chats}">Chats</a>
+    </nav>
+    <nav th:if="${rolPanel == 'ADMIN'}" aria-label="Secciones">
+        <a th:href="@{/gestion/admin/protectoras}">Protectoras</a>
+        <a th:href="@{/gestion/admin/usuarios}">Usuarios</a>
+        <a th:href="@{/gestion/admin/reportes}">Reportes</a>
+    </nav>
+    <nav th:if="${rolPanel == null}"></nav>
+    <form th:if="${rolPanel != null}" method="post" th:action="@{/gestion/logout}">
+        <button type="submit" class="boton-secundario">Cerrar sesión</button>
+    </form>
+</header>
+
+<div th:fragment="avisos">
+    <p class="aviso aviso-ok" th:if="${ok}" th:text="${ok}" role="status"></p>
+    <p class="aviso aviso-error" th:if="${fallo}" th:text="${fallo}" role="alert"></p>
+</div>
+
+</body>
+</html>

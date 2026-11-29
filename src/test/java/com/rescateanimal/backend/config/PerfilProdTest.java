@@ -78,6 +78,19 @@ class PerfilProdTest {
                 contexto.getEnvironment().getProperty("server.forward-headers-strategy")).isEqualTo("native"));
     }
 
+    @Test
+    @DisplayName("En prod la cookie de sesión del panel de gestión es Secure, además de HttpOnly, Lax y solo /gestion")
+    void cookieDelPanelSegura() {
+        prod.withPropertyValues(CORREO).withPropertyValues(ENLACE).run(contexto -> {
+            var entorno = contexto.getEnvironment();
+            assertThat(entorno.getProperty("server.servlet.session.cookie.secure")).isEqualTo("true");
+            assertThat(entorno.getProperty("server.servlet.session.cookie.http-only")).isEqualTo("true");
+            assertThat(entorno.getProperty("server.servlet.session.cookie.same-site")).isEqualTo("lax");
+            assertThat(entorno.getProperty("server.servlet.session.cookie.path")).isEqualTo("/gestion");
+            assertThat(entorno.getProperty("server.servlet.session.timeout")).isEqualTo("30m");
+        });
+    }
+
     /*
      * El enlace del correo lleva el token en la query string. Lo escribirían el
      * log de accesos de Tomcat con su patrón por defecto (%r, la primera línea de

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Error')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <div class="tarjeta">
+        <h1 th:text="${estado == 403 ? 'Acceso denegado' : (estado == 404 ? 'No encontrado' : 'No se ha podido completar')}">Error</h1>
+        <p th:text="${mensaje}">Se ha producido un error.</p>
+        <p><a th:href="@{/gestion}">Volver al inicio del panel</a></p>
+    </div>
+</main>
+</body>
+</html>

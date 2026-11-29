@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Chat')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <div class="cabecera-seccion">
+        <h1 th:text="'Chat con ' + ${chat.otroParticipante.nombre}">Chat</h1>
+        <a th:href="@{/gestion/protectora/chats}">Todos los chats</a>
+    </div>
+    <p class="suave" th:if="${chat.animalNombre != null}" th:text="'Sobre ' + ${chat.animalNombre}">Sobre</p>
+
+    <div class="tarjeta chat">
+        <!-- chat.js trae los mensajes nuevos cada 5 s, a partir del último que hay aquí. -->
+        <ul id="mensajes" class="mensajes" th:data-chat="${chat.id}" th:data-yo="${yo}" th:data-ultimo="${ultimoId}">
+            <li th:each="m : ${mensajes}" th:class="${m.emisor.id == yo ? 'mensaje mensaje-propio' : 'mensaje'}"
+                th:data-id="${m.id}">
+                <p class="mensaje-texto" th:text="${m.contenido}">Hola</p>
+                <span class="hora" th:text="${@fechas.de(m.createdAt)}">01/01/2026 10:00</span>
+            </li>
+        </ul>
+        <p id="error-chat" class="aviso aviso-error" role="alert" hidden></p>
+        <form id="envio" class="envio">
+            <label for="contenido" hidden>Mensaje</label>
+            <textarea id="contenido" maxlength="2000" required placeholder="Escribe un mensaje"></textarea>
+            <button type="submit" class="boton">Enviar</button>
+        </form>
+    </div>
+</main>
+<script th:src="@{/gestion/recursos/chat.js}"></script>
+</body>
+</html>

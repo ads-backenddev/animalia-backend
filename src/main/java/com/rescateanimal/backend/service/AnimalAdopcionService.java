@@ -479,6 +479,17 @@ public class AnimalAdopcionService {
     // ---------------------------------------------------------------------
 
     /**
+     * Un animal de la protectora del usuario, en cualquier estado: el que
+     * rellena el formulario de edición del panel web. Con la misma comprobación
+     * de propiedad que editar o retirar, así que el de otra protectora es
+     * AnimalAjenoException (403) y no se enseña.
+     */
+    @Transactional(readOnly = true)
+    public AnimalAdopcionResponse dePropietaria(Long animalId, Long usuarioId) {
+        return aResponse(exigirPropietaria(animalId, usuarioId));
+    }
+
+    /**
      * Resuelve un animal y exige que lo publicara la protectora del usuario.
      *
      * El 404 va antes que el 403 solo cuando el animal no existe; existiendo, un

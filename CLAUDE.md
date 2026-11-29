@@ -10,13 +10,25 @@ con protectoras verificadas.
 - Java 17 + Spring Boot 4.0.7 (Maven)
 - PostgreSQL + PostGIS (Hibernate Spatial para tipos Point)
 - Flyway para versionar el esquema (ddl-auto=validate, no update)
-- Spring Security + JWT (stateless, sin sesiones)
+- Spring Security + JWT (stateless, sin sesiones) para la API REST
 - WebSockets con STOMP (mapa en tiempo real, chat, notificaciones)
-- Thymeleaf + Bootstrap 5 (panel web de protectora/administrador): planificado,
-  no construido. Hoy esos paneles son endpoints REST (/api/protectoras/panel,
-  /api/admin). La dependencia de Thymeleaf se quitó del pom.xml porque nada la
-  usaba —tampoco el correo, que compone su HTML sin plantillas—; vuelve con
-  su justificación el día que se construya el panel.
+- Thymeleaf (panel web de gestión de protectoras y administradores):
+  construido, en /gestion/** y aparte de la API (docs/api-rest.md §24).
+  Renderizado en el servidor; CSS y JS propios, sin Bootstrap ni ningún
+  recurso externo (la CSP del panel solo admite 'self'). Tiene su propia
+  SecurityFilterChain (GestionSecurityConfig) con sesión, cookie y CSRF; la
+  cadena de la API no se toca para el panel.
+
+## Panel web — reglas
+- El panel llama a los services existentes, nunca a la API por HTTP, y no
+  duplica reglas de negocio ni de permisos: la propiedad de un recurso la
+  comprueba el service, igual que para la API.
+- Controllers de páginas en controller/gestion/ (errores como HTML con
+  GestionPaginasAdvice); el JSON del panel (GestionChatApiController) va
+  fuera de ese paquete y sus errores son los de la API.
+- Ni scripts ni estilos en línea en las plantillas: todo en
+  static/gestion/recursos/. Toda acción que modifica algo va por POST con
+  CSRF; las destructivas, con data-confirmar.
 - Docker + Docker Compose para desarrollo local
 
 ## Arquitectura — por capas, estricta

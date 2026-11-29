@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Protectoras pendientes')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1>Protectoras pendientes de verificación</h1>
+    <p class="suave">De la más antigua a la más reciente.</p>
+    <div th:replace="~{gestion/fragmentos :: avisos}"></div>
+    <div class="tarjeta">
+        <p th:if="${pendientes.isEmpty()}" class="suave">No hay ninguna protectora esperando verificación.</p>
+        <table th:unless="${pendientes.isEmpty()}">
+            <thead><tr><th>Organización</th><th>Dirección</th><th>Zona</th><th>Cuenta</th><th>Solicitud</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="p : ${pendientes}">
+                <td th:text="${p.nombreOrganizacion}">Protectora</td>
+                <td th:text="${p.direccion}">Dirección</td>
+                <td th:text="${p.zonaGeografica}">Zona</td>
+                <td><span th:text="${p.usuarioNombre}">Nombre</span><br><span class="suave" th:text="${p.usuarioEmail}">email</span></td>
+                <td th:text="${@fechas.de(p.createdAt)}">01/01/2026 10:00</td>
+                <td>
+                    <div class="acciones">
+                        <form method="post" th:action="@{/gestion/admin/protectoras/{id}/aprobar(id=${p.id})}"
+                              th:data-confirmar="|¿Aprobar a ${p.nombreOrganizacion}? Podrá publicar animales en el catálogo.|">
+                            <button type="submit" class="boton">Aprobar</button>
+                        </form>
+                        <form method="post" class="accion-con-motivo"
+                              th:action="@{/gestion/admin/protectoras/{id}/rechazar(id=${p.id})}"
+                              th:data-confirmar="|¿Rechazar a ${p.nombreOrganizacion}?|">
+                            <input name="motivo" type="text" maxlength="500" required placeholder="Motivo del rechazo"
+                                   aria-label="Motivo del rechazo">
+                            <button type="submit" class="boton-peligro">Rechazar</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

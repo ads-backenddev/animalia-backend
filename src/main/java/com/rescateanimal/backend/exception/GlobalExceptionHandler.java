@@ -161,6 +161,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(cuerpo);
     }
 
+    /**
+     * 400 — los datos de un animal del panel web, validados tras subir su foto
+     * (GestionAnimalesService). Mismo cuerpo que un @Valid fallido.
+     */
+    @ExceptionHandler(AnimalNoValidoException.class)
+    public ResponseEntity<ErrorResponse> animalNoValido(AnimalNoValidoException ex, WebRequest request) {
+        ErrorResponse cuerpo = base(HttpStatus.BAD_REQUEST, "VALIDACION",
+                "Los datos enviados no son válidos", ruta(request));
+        cuerpo.setErrores(ex.getErrores());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(cuerpo);
+    }
+
     /** 400 — la operación no encaja en el dominio (deslizar lo propio, tipo no soportado). */
     @ExceptionHandler(OperacionNoPermitidaException.class)
     public ResponseEntity<ErrorResponse> operacionNoPermitida(OperacionNoPermitidaException ex,

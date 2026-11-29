@@ -37,9 +37,18 @@ public class AuditoriaService {
 
     private static final Logger AUDITORIA = LoggerFactory.getLogger(LOGGER);
 
-    /** Qué ha pasado. */
+    /**
+     * Qué ha pasado.
+     *
+     * Los tres _PANEL son del panel web de gestión (/gestion/**), que tiene
+     * sesión con cookie en vez de token: entrar, salir y la expulsión de una
+     * sesión abierta cuya cuenta ya no puede estar en el panel (bloqueada,
+     * rechazada, con la contraseña cambiada o inactiva demasiado tiempo). Van
+     * aparte de LOGIN y LOGOUT para poder distinguir por dónde se entró.
+     */
     public enum Evento {
-        REGISTRO, LOGIN, LOGOUT, RECUPERACION_SOLICITADA, PASSWORD_RESTABLECIDA, LIMITE_INTENTOS
+        REGISTRO, LOGIN, LOGOUT, RECUPERACION_SOLICITADA, PASSWORD_RESTABLECIDA, LIMITE_INTENTOS,
+        LOGIN_PANEL, LOGOUT_PANEL, EXPULSION_PANEL
     }
 
     /**
@@ -51,6 +60,10 @@ public class AuditoriaService {
      * con la respuesta sin una tabla de equivalencias. TOKEN_YA_USADO, SIN_CUENTA
      * y BLOQUEADO_POR_* son más finos que la respuesta a propósito: la API no los
      * distingue para no dar pistas a quien llama, y el log sí.
+     *
+     * Los del panel: SIN_ACCESO_AL_PANEL es un rol que no tiene panel (un
+     * ciudadano); PASSWORD_CAMBIADA e INACTIVIDAD solo los produce la expulsión
+     * de una sesión abierta.
      */
     public enum Resultado {
         OK,
@@ -63,7 +76,10 @@ public class AuditoriaService {
         TOKEN_INVALIDO,
         TOKEN_YA_USADO,
         BLOQUEADO_POR_IP,
-        BLOQUEADO_POR_CUENTA
+        BLOQUEADO_POR_CUENTA,
+        SIN_ACCESO_AL_PANEL,
+        PASSWORD_CAMBIADA,
+        INACTIVIDAD
     }
 
     /** @param usuarioId la cuenta afectada, o null si no hay ninguna */

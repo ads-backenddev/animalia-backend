@@ -5,6 +5,7 @@ import com.rescateanimal.backend.dto.response.ProtectoraAdminResponse;
 import com.rescateanimal.backend.dto.response.ReporteResponse;
 import com.rescateanimal.backend.dto.response.UsuarioAdminResponse;
 import com.rescateanimal.backend.exception.AutobloqueoException;
+import com.rescateanimal.backend.exception.ParametrosInvalidosException;
 import com.rescateanimal.backend.exception.ResourceNotFoundException;
 import com.rescateanimal.backend.model.AnimalAdopcion;
 import com.rescateanimal.backend.model.Avistamiento;
@@ -93,11 +94,31 @@ public class AdminService {
     @Transactional(readOnly = true)
     public PaginaResponse<UsuarioAdminResponse> listarUsuarios(Rol rol, Boolean activo,
                                                                Pageable paginacion) {
+        return listarUsuarios(rol, activo, null, paginacion);
+    }
+
+    /** El texto de búsqueda más largo: el del email (150), que es el campo más largo en que se busca. */
+    static final int MAXIMO_TEXTO_BUSQUEDA = 150;
+
+    /**
+     * Lo mismo con una búsqueda por texto en el nombre o el email, la del panel
+     * web de gestión (UsuarioAdminSpec). La API no la ofrece.
+     *
+     * @throws ParametrosInvalidosException si el texto pasa de MAXIMO_TEXTO_BUSQUEDA:
+     *         no puede coincidir con nada y solo encarece el LIKE
+     */
+    @Transactional(readOnly = true)
+    public PaginaResponse<UsuarioAdminResponse> listarUsuarios(Rol rol, Boolean activo, String texto,
+                                                               Pageable paginacion) {
+        if (texto != null && texto.trim().length() > MAXIMO_TEXTO_BUSQUEDA) {
+            throw new ParametrosInvalidosException(
+                    "El texto de búsqueda no puede superar los " + MAXIMO_TEXTO_BUSQUEDA + " caracteres");
+        }
 
         PageRequest peticion = Paginas.acotada(paginacion, MAXIMO_POR_PAGINA,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
 
-        Page<Usuario> pagina = usuarioRepository.findAll(UsuarioAdminSpec.de(rol, activo), peticion);
+        Page<Usuario> pagina = usuarioRepository.findAll(UsuarioAdminSpec.de(rol, activo, texto), peticion);
 
         return PaginaResponse.de(pagina, AdminService::aUsuarioAdminResponse);
     }

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Animales')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <div class="cabecera-seccion">
+        <h1>Tus animales</h1>
+        <a class="boton" th:href="@{/gestion/protectora/animales/nuevo}">Dar de alta un animal</a>
+    </div>
+    <div th:replace="~{gestion/fragmentos :: avisos}"></div>
+
+    <div class="tarjeta">
+        <p th:if="${pagina.content.isEmpty()}" class="suave">Todavía no has dado de alta ningún animal.</p>
+        <table th:unless="${pagina.content.isEmpty()}">
+            <thead>
+            <tr><th>Foto</th><th>Nombre</th><th>Especie</th><th>Tamaño</th><th>Zona</th><th>Estado</th><th>Alta</th><th></th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="animal : ${pagina.content}">
+                <td><img class="miniatura" th:src="${animal.fotoUrl}" alt=""></td>
+                <td th:text="${animal.nombre}">Nombre</td>
+                <td th:text="${animal.especie}">Especie</td>
+                <td th:text="${animal.tamanyo}">MEDIANO</td>
+                <td th:text="${animal.zonaGeografica}">Zona</td>
+                <td><span class="estado" th:text="${animal.estado}">DISPONIBLE</span></td>
+                <td th:text="${@fechas.de(animal.createdAt)}">01/01/2026 10:00</td>
+                <td>
+                    <div class="acciones" th:if="${animal.estado != 'RETIRADO'}">
+                        <a class="boton-secundario" th:href="@{/gestion/protectora/animales/{id}/editar(id=${animal.id})}">Editar</a>
+                        <form method="post" th:action="@{/gestion/protectora/animales/{id}/retirar(id=${animal.id})}"
+                              th:data-confirmar="|¿Retirar a ${animal.nombre} del catálogo? Es definitivo: no se podrá volver a publicar.|">
+                            <button type="submit" class="boton-peligro">Retirar</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+        <div class="paginacion" th:if="${pagina.totalPages > 1}">
+            <a th:if="${pagina.page > 0}" th:href="@{/gestion/protectora/animales(pagina=${pagina.page - 1})}">Anterior</a>
+            <span th:text="|Página ${pagina.page + 1} de ${pagina.totalPages}|">Página 1 de 2</span>
+            <a th:unless="${pagina.last}" th:href="@{/gestion/protectora/animales(pagina=${pagina.page + 1})}">Siguiente</a>
+        </div>
+    </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza(${actual == null ? 'Nuevo animal' : 'Editar animal'})}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1 th:text="${actual == null ? 'Dar de alta un animal' : 'Editar a ' + actual.nombre}">Animal</h1>
+
+    <!-- Los límites del navegador copian los del DTO; los que mandan son los del servidor. -->
+    <form class="tarjeta" method="post" enctype="multipart/form-data" th:action="@{${accion}}" th:object="${animal}">
+        <p class="aviso aviso-error" th:if="${#fields.hasAnyErrors()}" role="alert">Revisa los campos marcados.</p>
+        <div class="rejilla">
+            <div class="campo">
+                <label for="nombre">Nombre</label>
+                <input id="nombre" type="text" th:field="*{nombre}" maxlength="100" required>
+                <p class="error-campo" th:if="${#fields.hasErrors('nombre')}" th:errors="*{nombre}"></p>
+            </div>
+            <div class="campo">
+                <label for="especie">Especie</label>
+                <input id="especie" type="text" th:field="*{especie}" maxlength="50" required>
+                <p class="error-campo" th:if="${#fields.hasErrors('especie')}" th:errors="*{especie}"></p>
+            </div>
+            <div class="campo">
+                <label for="tamanyo">Tamaño</label>
+                <select id="tamanyo" th:field="*{tamanyo}" required>
+                    <option value="">Elige uno</option>
+                    <option th:each="t : ${tamanyos}" th:value="${t}"
+                            th:text="${t.name() == 'PEQUENO' ? 'Pequeño' : (t.name() == 'MEDIANO' ? 'Mediano' : 'Grande')}">Mediano</option>
+                </select>
+                <p class="error-campo" th:if="${#fields.hasErrors('tamanyo')}" th:errors="*{tamanyo}"></p>
+            </div>
+            <div class="campo">
+                <label for="zonaGeografica">Zona</label>
+                <input id="zonaGeografica" type="text" th:field="*{zonaGeografica}" maxlength="150" required>
+                <p class="error-campo" th:if="${#fields.hasErrors('zonaGeografica')}" th:errors="*{zonaGeografica}"></p>
+            </div>
+        </div>
+        <div class="campo">
+            <label for="descripcion">Descripción</label>
+            <textarea id="descripcion" th:field="*{descripcion}" maxlength="2000" required></textarea>
+            <p class="error-campo" th:if="${#fields.hasErrors('descripcion')}" th:errors="*{descripcion}"></p>
+        </div>
+        <div class="campo">
+            <label for="foto" th:text="${actual == null ? 'Foto' : 'Cambiar la foto (opcional)'}">Foto</label>
+            <img th:if="${actual != null}" class="foto-actual" th:src="${actual.fotoUrl}" alt="Foto actual">
+            <input id="foto" name="foto" type="file" accept="image/jpeg,image/png">
+            <p class="ayuda">JPEG o PNG, hasta 5 MB.</p>
+            <p class="error-campo" th:if="${#fields.hasErrors('fotoUrl')}" th:errors="*{fotoUrl}"></p>
+        </div>
+        <div class="acciones">
+            <button type="submit" class="boton" th:text="${actual == null ? 'Publicar' : 'Guardar cambios'}">Publicar</button>
+            <a class="boton-secundario" th:href="@{/gestion/protectora/animales}">Cancelar</a>
+        </div>
+    </form>
+</main>
+</body>
+</html>

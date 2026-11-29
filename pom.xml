@@ -52,6 +52,26 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
+		<!--
+			Thymeleaf: las páginas del panel web de gestión de protectoras y
+			administradores (/gestion/**), renderizadas en el servidor dentro
+			de este mismo backend. Vuelve con el panel: se había quitado
+			porque nada la usaba.
+
+			Por qué Thymeleaf y no un frontal aparte: el panel llama
+			directamente a los servicios, sin pasar por la API REST, y así
+			no duplica ni una regla de negocio ni de permisos; y no necesita
+			ningún recurso externo (ni CDN ni build de JavaScript), que es lo
+			que permite una CSP solo con 'self'. No hace falta
+			thymeleaf-extras-springsecurity: el campo CSRF de los formularios
+			lo añade th:action, y el rol llega en el modelo.
+
+			La versión la gestiona el BOM de Spring Boot.
+		-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-thymeleaf</artifactId>
+		</dependency>
 		<!-- Envío del enlace de recuperación de contraseña (RF-17) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

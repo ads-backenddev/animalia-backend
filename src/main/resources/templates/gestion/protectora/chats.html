@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{gestion/fragmentos :: cabeza('Chats')}"></head>
+<body>
+<header th:replace="~{gestion/fragmentos :: barra}"></header>
+<main class="contenido">
+    <h1>Chats</h1>
+    <div class="tarjeta">
+        <p th:if="${chats.isEmpty()}" class="suave">No tienes ninguna conversación.</p>
+        <table th:unless="${chats.isEmpty()}">
+            <thead><tr><th>Con</th><th>Último mensaje</th><th>Sin leer</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="c : ${chats}">
+                <td th:text="${c.otroParticipante.nombre}">Nombre</td>
+                <td th:text="${c.ultimoMensaje == null ? '—' : c.ultimoMensaje.contenido}">Hola</td>
+                <td th:text="${c.noLeidos}">0</td>
+                <td><a class="boton-secundario" th:href="@{/gestion/protectora/chats/{id}(id=${c.id})}">Abrir</a></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>
