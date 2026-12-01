@@ -207,4 +207,5 @@ cualquier migración nueva.
 
 ## Pendiente
 
-- Nada del encargo: merge y push, a la espera de la aprobación del usuario.
+- Nada del encargo. Merge `--no-ff` en develop (`71459b3`) y push el 29-11-2026, tras la prueba
+  manual del usuario. Lo que queda del backend está en `docs/tareas/pendientes-backend.md`.
